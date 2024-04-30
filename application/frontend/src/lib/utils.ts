@@ -1,5 +1,3 @@
-import { mapObjectValues } from '../../../common/src/utils';
-
 export function toAbsoluteUrl(url: string) {
   if (url.indexOf('://') >= 0) return url;
   if (url.startsWith('/')) return window.location.origin + url;
