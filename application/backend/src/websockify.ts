@@ -54,7 +54,7 @@ export function createWebsockifyWrapper(args: { rootPath: string }) {
 
       let websockifyPort = 0;
       let reason = '';
-      while (true) {
+      for (let i = 0; i < 5 * 60; i++) {
         if (dockerProcess.exitCode !== null) break;
         //Wait for the container to download and start.
         try {
@@ -86,6 +86,10 @@ export function createWebsockifyWrapper(args: { rootPath: string }) {
         );
         return;
       }
+
+      // 3 seconds delay to wait for everything else to work.
+      // In production waiting for the container alone does not always work!
+      await new Promise((cb) => setTimeout(cb, 3000));
 
       console.log(`Forwarding to port ${serverPort} through ${websockifyPort}`);
       websocketServer.handleUpgrade(
