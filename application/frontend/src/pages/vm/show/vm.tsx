@@ -107,7 +107,7 @@ export default function ShowVm() {
           {
             deviceType: 'input',
             inputDevice: 'keyboard',
-            bus: 'ps2',
+            bus: 'usb',
           },
           {
             deviceType: 'input',
@@ -445,7 +445,7 @@ export default function ShowVm() {
                               addDeviceToDefinition({
                                 deviceType: 'input',
                                 inputDevice: 'keyboard',
-                                bus: 'ps2',
+                                bus: 'usb',
                               });
                             }}
                           >
