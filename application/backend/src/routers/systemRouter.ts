@@ -27,8 +27,7 @@ async function isUpdating() {
 }
 
 export const systemRouter = trpc.router({
-  //getCpuUsage
-  //getMemoryUsage
+  //#region uptime
   uptime: trpc.procedure
     .meta({
       openapi: {
@@ -61,6 +60,8 @@ export const systemRouter = trpc.router({
       const load = res[3].split(', ').map((x) => +x);
       return { since: new Date(since), uptime, users, load };
     }),
+  //#endregion uptime
+  //#region getUpdates
   getUpdates: trpc.procedure
     .meta({
       openapi: {
@@ -139,6 +140,8 @@ export const systemRouter = trpc.router({
       } catch {}
       return { packages };
     }),
+  //#endregion getUpdates
+  //#region update
   update: trpc.procedure
     .meta({
       openapi: {
@@ -171,6 +174,8 @@ export const systemRouter = trpc.router({
         'pacman --noconfirm -Syu > /root/update.log && pacman --noconfirm -Sc && echo "Update finished." >> /root/update.log && exit\n'
       );
     }),
+  //#endregion update
+  //#region isUpdating
   isUpdating: trpc.procedure
     .meta({
       openapi: {
@@ -187,6 +192,8 @@ export const systemRouter = trpc.router({
       await fetchUserFromSession(ctx.session);
       return await isUpdating();
     }),
+  //#endregion isUpdating
+  //#region getUpdateStatus
   getUpdateStatus: trpc.procedure
     .meta({
       openapi: {
@@ -206,6 +213,8 @@ export const systemRouter = trpc.router({
       );
       return response.stdout;
     }),
+  //#endregion getUpdateStatus
+  //#region shutdown
   shutdown: trpc.procedure
     .meta({
       openapi: {
@@ -222,6 +231,8 @@ export const systemRouter = trpc.router({
       await fetchUserFromSession(ctx.session);
       execAsync('shutdown now', { encoding: 'utf8' });
     }),
+  //#endregion shutdown
+  //#region reboot
   reboot: trpc.procedure
     .meta({
       openapi: {
@@ -238,6 +249,8 @@ export const systemRouter = trpc.router({
       await fetchUserFromSession(ctx.session);
       execAsync('shutdown -r now', { encoding: 'utf8' });
     }),
+  //#endregion reboot
+  //#region spawnShell
   spawnShell: trpc.procedure
     .meta({
       openapi: {
@@ -260,6 +273,8 @@ export const systemRouter = trpc.router({
       const token = webSocketShellRequestToken(5 * 60 * 1000);
       return '/api/shell/' + encodeURIComponent(token);
     }),
+  //#endregion spawnShell
+  //#region getCpuUsage
   getCpuUsage: trpc.procedure
     .meta({
       openapi: {
@@ -300,6 +315,8 @@ export const systemRouter = trpc.router({
         ),
       };
     }),
+  //#endregion getCpuUsage
+  //#region getMemoryUsage
   getMemoryUsage: trpc.procedure
     .meta({
       openapi: {
@@ -334,4 +351,5 @@ export const systemRouter = trpc.router({
         return [key, bytes.parse(amount + (value?.[2] ?? 'b'))];
       });
     }),
+  //#endregion getMemoryUsage
 });
