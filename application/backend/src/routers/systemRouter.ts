@@ -7,6 +7,7 @@ import { TRPCError } from '@trpc/server';
 import * as pty from '../botchUpPty.js';
 import { getOsShell, toNumber } from '../utils.js';
 import { mapObject } from '../../../common/src/utils.js';
+import * as fs from 'fs/promises';
 import bytes from 'bytes-iec';
 const execAsync = promisify(exec);
 
@@ -162,7 +163,7 @@ export const systemRouter = trpc.router({
           message: 'Running updates...',
           code: 'TOO_MANY_REQUESTS',
         });
-
+      await fs.unlink('/root/update.log');
       const ptyProcess = pty.spawn(getOsShell(), [], {
         name: 'xterm-256color',
         cols: 80,
