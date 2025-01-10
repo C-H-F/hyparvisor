@@ -5,7 +5,13 @@ import { useAsyncEffect, useInterval } from '@/lib/react-utils';
 import { cn } from '@/lib/shadcn-utils';
 import { VmDefinition, VmList } from '@/models';
 import { client } from '@/trpc-client';
-import { AlertTriangleIcon, Play, Square, Trash2Icon } from 'lucide-react';
+import {
+  AlertTriangleIcon,
+  Play,
+  PlusIcon,
+  Square,
+  Trash2Icon,
+} from 'lucide-react';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -62,7 +68,10 @@ export default function Vm() {
   return (
     <StandardLayout>
       <Link to="create" className="absolute top-24">
-        <Button variant="secondary">Add Virtual Machine</Button>
+        <Button variant="secondary">
+          <PlusIcon className="mr-2 h-4 w-4" />
+          <span>Add Virtual Machine</span>
+        </Button>
       </Link>
       <div
         className={cn(
@@ -261,7 +270,9 @@ export default function Vm() {
               if (
                 selection.length > 1 &&
                 !confirm(
-                  `Do you really want to delete these ${+selection.length} virtual machines?\n${selection.map((name) => ` - ${name}`).join('\n')}`
+                  `Do you really want to delete these ${+selection.length} virtual machines?\n${selection
+                    .map((name) => ` - ${name}`)
+                    .join('\n')}`
                 )
               )
                 return;
