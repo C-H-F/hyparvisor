@@ -184,7 +184,7 @@ export const fileRouter = trpc.router({
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
       await execAsync(
-        'qemu-img create -f qcow2 ' +
+        'qemu-img create -f qcow2 -o preallocation=falloc ' +
           JSON.stringify(input.path) +
           ' ' +
           +input.size
