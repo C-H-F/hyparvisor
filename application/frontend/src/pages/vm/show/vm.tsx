@@ -50,6 +50,7 @@ import { GamepadIcon } from 'lucide-react';
 import { Input } from '@/components/shadcn/ui/input';
 import deepDiff, { applyChange } from 'deep-diff';
 import { ScreenPreview } from './screen-preview';
+import { useToast } from '@/components/shadcn/ui/use-toast';
 
 type OperatingSystem = Awaited<
   ReturnType<typeof client.vm.listOperatingSystems.query>
@@ -72,6 +73,7 @@ export default function ShowVm() {
     []
   );
   const [editName, setEditName] = useState(false);
+  const { toast } = useToast();
   const id = rawId ?? '';
   useAsyncEffect(async function () {
     try {
@@ -294,7 +296,6 @@ export default function ShowVm() {
                 <Save />
               </Button>
             )}
-
             <div
               className="stateButtons"
               style={{ display: info.virtual ? 'none' : '' }}
@@ -302,9 +303,35 @@ export default function ShowVm() {
               <Button
                 variant="ghost"
                 onClick={async () => {
-                  if (info.state === 'paused')
-                    await client.vm.resume.mutate({ name: id });
-                  else await client.vm.start.mutate({ name: id });
+                  if (info.state === 'paused') {
+                    try {
+                      await client.vm.resume.mutate({ name: id });
+                    } catch (exc) {
+                      const errorMessage =
+                        ((exc as any)?.shape?.message ?? JSON.stringify(exc)) +
+                        '';
+                      toast({
+                        variant: 'destructive',
+                        title: 'Could not start VM',
+                        description: errorMessage,
+                        duration: 10000,
+                      });
+                    }
+                  } else {
+                    try {
+                      await client.vm.start.mutate({ name: id });
+                    } catch (exc) {
+                      const errorMessage =
+                        ((exc as any)?.shape?.message ?? JSON.stringify(exc)) +
+                        '';
+                      toast({
+                        variant: 'destructive',
+                        title: 'Could not start VM',
+                        description: errorMessage,
+                        duration: 10000,
+                      });
+                    }
+                  }
                   await refreshData();
                 }}
                 style={{
@@ -316,7 +343,19 @@ export default function ShowVm() {
               <Button
                 variant="ghost"
                 onClick={async () => {
-                  await client.vm.pause.mutate({ name: id });
+                  try {
+                    await client.vm.pause.mutate({ name: id });
+                  } catch (exc) {
+                    const errorMessage =
+                      ((exc as any)?.shape?.message ?? JSON.stringify(exc)) +
+                      '';
+                    toast({
+                      variant: 'destructive',
+                      title: 'Could not start VM',
+                      description: errorMessage,
+                      duration: 10000,
+                    });
+                  }
                   await refreshData();
                 }}
                 style={{
@@ -331,7 +370,19 @@ export default function ShowVm() {
               <Button
                 variant="ghost"
                 onClick={async () => {
-                  await client.vm.stop.mutate({ name: id, force: true });
+                  try {
+                    await client.vm.stop.mutate({ name: id, force: true });
+                  } catch (exc) {
+                    const errorMessage =
+                      ((exc as any)?.shape?.message ?? JSON.stringify(exc)) +
+                      '';
+                    toast({
+                      variant: 'destructive',
+                      title: 'Could not start VM',
+                      description: errorMessage,
+                      duration: 10000,
+                    });
+                  }
                   await refreshData();
                 }}
                 style={{

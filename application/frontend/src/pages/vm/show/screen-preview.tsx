@@ -11,8 +11,10 @@ export function ScreenPreview(props: { name: string }) {
         return;
       }
 
-      const screenshot = await client.vm.screenshot.query({ name });
-      setScreenshot(screenshot);
+      try {
+        const screenshot = await client.vm.screenshot.query({ name });
+        setScreenshot(screenshot);
+      } catch {}
     },
     1000,
     props.name
