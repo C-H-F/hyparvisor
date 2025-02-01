@@ -12,6 +12,8 @@ import path from 'path';
 import { parseArgs } from 'node:util';
 import { getIpAddresses, toNumber } from './utils.js';
 import { runServerActions } from './serverActions.js';
+import { startup } from './startup.js';
+
 export type AppRouter = typeof appRouter;
 
 const parsedArguments = parseArgs({
@@ -69,5 +71,5 @@ for (const ip of getIpAddresses()) {
     `  - http://${ip.indexOf(':') >= 0 ? '[' + ip + ']' : ip}:${port}/`
   );
 }
-
+startup();
 runServerActions();

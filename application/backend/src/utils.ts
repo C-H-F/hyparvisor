@@ -1,4 +1,5 @@
 import { platform, networkInterfaces, NetworkInterfaceInfo } from 'os';
+import * as fs from 'fs/promises';
 import type { Duplex } from 'stream';
 export function isEmptyObject(obj: any) {
   return (
@@ -57,4 +58,12 @@ export function getIpAddresses(
     for (const cfg of nic) if (filter(cfg)) addresses.push(cfg.address);
   }
   return addresses;
+}
+
+export async function isFile(path: string) {
+  try {
+    return (await fs.stat(path)).isFile();
+  } catch {
+    return false;
+  }
 }
