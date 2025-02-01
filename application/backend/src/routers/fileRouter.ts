@@ -18,6 +18,8 @@ import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
 import { execAsync } from '../virshManager.js';
+import { pipeline } from 'node:stream';
+import { promisify } from 'node:util';
 
 async function getFsEntry(dir: string, name: string) {
   const fullPath = path.join(dir, name);
@@ -97,18 +99,13 @@ export const fileRouter = trpc.router({
       const length = +(fetchResponse.headers.get('content-length') ?? '0');
       const dst = input.destination + '.' + length + '.hyparvisor_download';
       const key = 'file://' + dst;
-      db.insert(temporaries).values({ key }).run();
-      const fileWriteStream = createWriteStream(dst, {
-        encoding: 'binary',
-      });
-      const fileWritableStream = new WritableStream({
-        write(chunk) {
-          fileWriteStream.write(chunk);
-        },
-      });
+      try {
+        db.insert(temporaries).values({ key }).run();
+      } catch {}
+      const fileWriteStream = createWriteStream(dst);
+      const streamPipeline = promisify(pipeline);
+      await streamPipeline(await fetchResponse.body!, fileWriteStream);
 
-      const body = await fetchResponse.body;
-      await body?.pipeTo(fileWritableStream);
       await rename(dst, input.destination);
       db.delete(temporaries).where(eq(temporaries.key, key)).run();
     }),
