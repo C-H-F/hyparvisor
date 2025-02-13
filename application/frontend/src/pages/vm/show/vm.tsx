@@ -7,9 +7,11 @@ import {
   Component,
   Cpu,
   Disc,
+  DiscIcon,
   Edit2Icon,
   Eraser,
   HardDrive,
+  HardDriveIcon,
   KeyboardIcon,
   MemoryStick,
   Monitor,
@@ -20,6 +22,7 @@ import {
   PlayIcon,
   PlusCircle,
   Save,
+  SaveIcon,
   ServerCogIcon,
   SquareIcon,
   TabletIcon,
@@ -51,6 +54,7 @@ import { Input } from '@/components/shadcn/ui/input';
 import deepDiff, { applyChange } from 'deep-diff';
 import { ScreenPreview } from './screen-preview';
 import { useToast } from '@/components/shadcn/ui/use-toast';
+import { Toggle } from '@/components/shadcn/ui/toggle';
 
 type OperatingSystem = Awaited<
   ReturnType<typeof client.vm.listOperatingSystems.query>
@@ -126,7 +130,7 @@ export default function ShowVm() {
           },
         ],
         description: '',
-        hypervisor: 'qemu',
+        hypervisor: 'kvm',
         id: 0,
         title: '',
         uuid: '',
@@ -163,13 +167,15 @@ export default function ShowVm() {
 
   return (
     <StandardLayout>
-      <Link to="/vm">
-        <Button>Back</Button>
-      </Link>
+      <div className="absolute -mt-10">
+        <Link to="/vm">
+          <Button variant="link">Back</Button>
+        </Link>
 
-      <Link to={'/vm/xml/' + id}>
-        <Button>XML</Button>
-      </Link>
+        <Link to={'/vm/xml/' + id}>
+          <Button variant="link">XML</Button>
+        </Link>
+      </div>
 
       {info && definition ? (
         <>
@@ -475,6 +481,66 @@ export default function ShowVm() {
                   </div>
                 </Button>
               </MemoryConfigurationDialog>
+              <div className="flex flex-row items-center space-x-1">
+                <span className="mr-4">Boot from</span>
+                <Toggle
+                  aria-label="Floppy"
+                  pressed={definition.bootDevices?.includes('fd')}
+                  onPressedChange={(val) => {
+                    toggleBootDevice('fd', val, definition);
+                  }}
+                >
+                  <SaveIcon />
+                </Toggle>
+                <Toggle
+                  aria-label="Optical Disc"
+                  pressed={definition.bootDevices?.includes('cdrom')}
+                  onPressedChange={(val) => {
+                    toggleBootDevice('cdrom', val, definition);
+                  }}
+                >
+                  <DiscIcon />
+                </Toggle>
+                <Toggle
+                  aria-label="Harddrive"
+                  pressed={definition.bootDevices?.includes('hd')}
+                  onPressedChange={(val) => {
+                    toggleBootDevice('hd', val, definition);
+                  }}
+                >
+                  <HardDriveIcon />
+                </Toggle>
+                <Toggle
+                  aria-label="Network"
+                  pressed={definition.bootDevices?.includes('network')}
+                  onPressedChange={(val) => {
+                    toggleBootDevice('network', val, definition);
+                  }}
+                >
+                  <NetworkIcon />
+                </Toggle>
+              </div>
+              <div className="flex flex-row items-center space-x-1">
+                <span className="mr-4">Hyparvisor</span>
+                <Toggle
+                  pressed={definition.hypervisor === 'kvm'}
+                  onPressedChange={(val) => {
+                    if (!val) return;
+                    setDefinition({ ...definition, hypervisor: 'kvm' });
+                  }}
+                >
+                  KVM
+                </Toggle>
+                <Toggle
+                  pressed={definition.hypervisor === 'qemu'}
+                  onPressedChange={(val) => {
+                    if (!val) return;
+                    setDefinition({ ...definition, hypervisor: 'qemu' });
+                  }}
+                >
+                  QEMU
+                </Toggle>
+              </div>
             </div>
             <div className="flex flex-col gap-3">
               <div className="flex">
@@ -738,6 +804,19 @@ export default function ShowVm() {
       )}
     </StandardLayout>
   );
+  function toggleBootDevice(
+    device: NonNullable<VmDefinition['bootDevices']>[number],
+    val: boolean,
+    definition: VmDefinition
+  ) {
+    const bootDevices = new Set(definition.bootDevices || []);
+    if (val) bootDevices.add(device);
+    else bootDevices.delete(device);
+    setDefinition({
+      ...definition,
+      bootDevices: [...bootDevices],
+    });
+  }
   function addDeviceToDefinition(device: Device) {
     if (!definition) return;
     setDefinition({

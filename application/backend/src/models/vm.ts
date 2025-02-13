@@ -23,6 +23,15 @@ export const vmDefinition = z.object({
   vcpuCount: z.number(),
   devices: device.array(),
   osId: z.string().optional().nullable(),
+  bootDevices: z
+    .union([
+      z.literal('fd'),
+      z.literal('hd'),
+      z.literal('cdrom'),
+      z.literal('network'),
+    ])
+    .array()
+    .optional(),
   osType: z
     .union([
       z.literal('hvm'),
@@ -115,6 +124,26 @@ export function vmDefinitionFromXml(mutXmlData: any) {
       }
       if (isEmptyObject(tmp.os.type)) delete tmp.os.type;
     }
+    if (tmp.os.boot) {
+      const arr = Array.isArray(tmp.os.boot) ? tmp.os.boot : [tmp.os.boot];
+      if (result.bootDevices == null) result.bootDevices = [];
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const boot = arr[i];
+        if (boot['@dev']) {
+          try {
+            const dev = vmDefinition.shape.bootDevices
+              .unwrap()
+              .element.parse(boot['@dev']);
+            result.bootDevices.push(dev);
+            delete boot['@dev'];
+            if (isEmptyObject(boot)) arr.splice(i, 1);
+          } catch {
+            //Unknown boot device. Just ignore it.
+          }
+        }
+        if (arr.length === 0) delete tmp.os.boot;
+      }
+    }
     if (isEmptyObject(tmp.os)) delete tmp.os;
   }
 
@@ -168,6 +197,13 @@ export function vmDefinitionToXml(mutDefinition: Partial<VmDefinition>) {
     if (result.os.type == null) result.os.type = {};
     if (definition.osType) result.os.type['#text'] = definition.osType;
     if (definition.osArch) result.os.type['@arch'] = definition.osArch;
+  }
+  if ((definition.bootDevices || []).length > 0) {
+    if (result.os == null) result.os = {};
+
+    if (!Array.isArray(result.os.boot)) result.os.boot = [];
+    for (const bootDevice of definition.bootDevices || [])
+      result.os.boot.push({ '@dev': bootDevice });
   }
   if (definition.devices) pushDevicesToXml(definition.devices, result);
   return result;
