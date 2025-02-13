@@ -77,10 +77,18 @@ export default function ShowVm() {
     []
   );
   const [editName, setEditName] = useState(false);
+  const [networkAdapters, setNetworkAdapters] = useState<
+    {
+      name: string;
+      uuid: string;
+    }[]
+  >([]);
   const { toast } = useToast();
   const id = rawId ?? '';
   useAsyncEffect(async function () {
     try {
+      const networks = await client.vm.getNetworks.query();
+      setNetworkAdapters(networks.map((x) => ({ name: x.name, uuid: x.uuid })));
       const operatingSystems = await client.vm.listOperatingSystems.query();
       setOperatingSystems(operatingSystems);
     } catch (exc) {
@@ -673,18 +681,31 @@ export default function ShowVm() {
                         </DropdownMenuSubContent>
                       </DropdownMenuPortal>
                     </DropdownMenuSub>
-                    <DropdownMenuItem
-                      onClick={async () => {
-                        addDeviceToDefinition({
-                          deviceType: 'interface',
-                          interfaceType: 'network',
-                          sourceNetwork: 'default',
-                        });
-                      }}
-                    >
-                      <NetworkIcon className="mr-2 inline-block" />
-                      Add Network Adapter
-                    </DropdownMenuItem>
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <NetworkIcon className="mr-2 inline-block" />
+                        Add Network Adapter
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuPortal>
+                        <DropdownMenuSubContent>
+                          {networkAdapters.map((network) => (
+                            <DropdownMenuItem
+                              key={network.uuid}
+                              onClick={async () => {
+                                addDeviceToDefinition({
+                                  deviceType: 'interface',
+                                  interfaceType: 'network',
+                                  sourceNetwork: network.name,
+                                });
+                              }}
+                            >
+                              <NetworkIcon className="mr-2 inline-block" />
+                              {network.name}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuPortal>
+                    </DropdownMenuSub>
                     <DropdownMenuItem>
                       <Cpu className="mr-2 inline-block" />
                       Add Generic Device

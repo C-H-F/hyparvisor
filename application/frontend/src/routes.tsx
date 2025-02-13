@@ -12,6 +12,7 @@ import XmlVm from './pages/vm/xml/vm';
 import { Networks } from './pages/network';
 import { Users } from './pages/system/users';
 import { Password } from './pages/system/users/password';
+import EditNetwork from './pages/network/edit/network';
 export function getRouter() {
   return createBrowserRouter([
     { path: '/', element: <Dashboard />, errorElement: <Error /> },
@@ -25,6 +26,7 @@ export function getRouter() {
     { path: '/vm/xml/:id', element: <XmlVm /> },
     { path: '/vm/create', element: <ShowVm /> },
     { path: '/network', element: <Networks /> },
+    { path: '/network/edit/:id', element: <EditNetwork /> },
     { path: '/system/users/:id', element: <Users /> },
     { path: '/system/users/:id/password', element: <Password /> },
   ]);

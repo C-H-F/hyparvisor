@@ -1,0 +1,32 @@
+.edit-network:has(#name:focus) .description-name {
+  display: block;
+}
+.edit-network:has(#forward-mode:focus) .description-forward-mode,
+.edit-network:has(#forward-mode[data-state='open']) .description-forward-mode {
+  display: block;
+}
+.edit-network:has(#mac-address:focus) .description-mac-address {
+  display: block;
+}
+.edit-network:has(#bridge:focus) .description-bridge {
+  display: block;
+}
+.edit-network:has(#interfaces :focus) .description-interfaces {
+  display: block;
+}
+.edit-network:has(#ip:focus) .description-ip {
+  display: block;
+}
+.edit-network:has(#sm:focus) .description-sm {
+  display: block;
+}
+.edit-network:has(#dhcp-start:focus) .description-dhcp-start {
+  display: block;
+}
+.edit-network:has(#dhcp-end:focus) .description-dhcp-end {
+  display: block;
+}
+
+.edit-network:not(:has(:focus, [data-state='open'])) .description-network {
+  display: block;
+}

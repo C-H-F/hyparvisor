@@ -27,6 +27,53 @@ async function isUpdating() {
   }
 }
 
+const zNetworkInterface = z.object({
+  ifindex: z.number(),
+  ifname: z.string(),
+  flags: z
+    .union([
+      z.literal('UP'),
+      z.literal('RUNNING'),
+      z.literal('LOWER_UP'),
+      z.literal('DORMANT'),
+      z.literal('BROADCAST'),
+      z.literal('MULTICAST'),
+      z.literal('ALLMULTI'),
+      z.literal('DEBUG'),
+      z.literal('LOOPBACK'),
+      z.literal('POINTTOPOINT'),
+      z.literal('NOARP'),
+      z.literal('PROMISC'),
+      z.literal('MASTER'),
+      z.literal('SLAVE'),
+      z.literal('PORTSEL'),
+      z.literal('AUTOMEDIA'),
+      z.literal('ECHO'),
+      z.literal('DYNAMIC'),
+      z.literal('NOTRAILERS'),
+    ])
+    .array(),
+  mtu: z.number().optional(),
+  qdisc: z.string().optional(),
+  operstate: z
+    .union([
+      z.literal('UNKNOWN'),
+      z.literal('NOTPRESENT'),
+      z.literal('DOWN'),
+      z.literal('LOWERLAXERDOWN'),
+      z.literal('TESTING'),
+      z.literal('DORMANT'),
+      z.literal('UP'),
+    ])
+    .optional(),
+  linkmode: z.string().optional(), //DEFAULT
+  group: z.string().optional(),
+  linkType: z.string().optional(),
+  address: z.string().optional(),
+  broadcast: z.string().optional(),
+  _raw: z.unknown().optional(),
+});
+
 export const systemRouter = trpc.router({
   //#region uptime
   uptime: trpc.procedure
@@ -336,7 +383,8 @@ export const systemRouter = trpc.router({
         cached: z.number().nullable(),
       })
     )
-    .query(async function () {
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
       const { stdout } = await execAsync('virsh nodememstats', {
         encoding: 'utf8',
       });
@@ -353,4 +401,89 @@ export const systemRouter = trpc.router({
       });
     }),
   //#endregion getMemoryUsage
+  //#region getNetworkInterfaces
+  getNetworkInterfaces: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/getNetworkInterfaces',
+        tags: ['system'],
+        summary: 'Returns network interfaces of the host.',
+      },
+    })
+    .input(z.void())
+    .output(zNetworkInterface.partial().array())
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      const { stdout } = await execAsync('ip -j link');
+
+      const data = JSON.parse(stdout);
+
+      const resultArray = [] as z.infer<typeof zNetworkInterface>[];
+      for (const dataEntry of data) {
+        const result = {} as z.infer<typeof zNetworkInterface>;
+        result._raw = dataEntry;
+        if (result._raw && typeof result._raw === 'object') {
+          if (
+            'ifindex' in result._raw &&
+            typeof result._raw.ifindex === 'number'
+          ) {
+            result.ifindex = result._raw.ifindex;
+            delete result._raw.ifindex;
+          }
+          if (
+            'ifname' in result._raw &&
+            typeof result._raw.ifname === 'string'
+          ) {
+            result.ifname = result._raw.ifname;
+            delete result._raw.ifname;
+          }
+          // flags
+          if ('mtu' in result._raw && typeof result._raw.mtu === 'number') {
+            result.mtu = result._raw.mtu;
+            delete result._raw.mtu;
+          }
+          if ('qdisc' in result._raw && typeof result._raw.qdisc === 'string') {
+            result.qdisc = result._raw.qdisc;
+            delete result._raw.qdisc;
+          }
+          // operstate
+          if (
+            'linkmode' in result._raw &&
+            typeof result._raw.linkmode === 'string'
+          ) {
+            result.linkmode = result._raw.linkmode;
+            delete result._raw.linkmode;
+          }
+          if ('group' in result._raw && typeof result._raw.group === 'string') {
+            result.group = result._raw.group;
+            delete result._raw.group;
+          }
+          if (
+            'link_type' in result._raw &&
+            typeof result._raw.link_type === 'string'
+          ) {
+            result.linkType = result._raw.link_type;
+            delete result._raw.link_type;
+          }
+          if (
+            'address' in result._raw &&
+            typeof result._raw.address === 'string'
+          ) {
+            result.address = result._raw.address;
+            delete result._raw.address;
+          }
+          if (
+            'broadcast' in result._raw &&
+            typeof result._raw.broadcast === 'string'
+          ) {
+            result.broadcast = result._raw.broadcast;
+            delete result._raw.broadcast;
+          }
+          resultArray.push(result);
+        }
+      }
+      return resultArray;
+    }),
+  //#endregion getNetworkInterfaces
 });

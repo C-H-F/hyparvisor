@@ -23,6 +23,11 @@ import { db } from '../database/drizzle.js';
 import { domainActions } from '../database/schema.js';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { convert } from '../utils.js';
+import {
+  networkDefinition,
+  networkDefinitionFromXml,
+  networkDefinitionToXml,
+} from '../models/network.js';
 
 const vmInformation = z.object({
   id: z.number(),
@@ -338,12 +343,7 @@ export const vmRouter = trpc.router({
         attributeNamePrefix: '@',
         ignoreAttributes: false,
       });
-      console.log(builder.build({ domain: result })); //TODO: create vm instead.
       await setDomainXml(builder.build({ domain: result }));
-      //throw new TRPCError({
-      //  code: 'INTERNAL_SERVER_ERROR',
-      //  message: 'Not implemented!',
-      //});
     }),
   //#endregion
   //#region listOperatingSystems
@@ -587,6 +587,140 @@ export const vmRouter = trpc.router({
       return result;
     }),
   //#endregion getMetrics
+  //#region getNetworkDefinition
+  getNetworkDefinition: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getNetworkDefinition',
+        tags: ['vm'],
+        summary: 'Gets a defined virtual network.',
+        protect: true,
+      },
+    })
+    .input(
+      z.object({ name: z.string().optional(), uuid: z.string().optional() })
+    )
+    .output(networkDefinition.deepPartial().nullable())
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      const xml = await getNetworkXml(input.uuid ?? input.name ?? '');
+      const parser = new XMLParser({
+        attributeNamePrefix: '@',
+        ignoreAttributes: false,
+      });
+      const parsedXml = parser.parse(xml).network;
+      console.log('NetworkDefinitionXML', parsedXml);
+
+      const result = networkDefinitionFromXml(parsedXml);
+      try {
+        networkDefinition.deepPartial().nullable().parse(result);
+      } catch (ex) {
+        console.log('RESULT', result);
+        throw ex;
+      }
+      return result;
+    }),
+  //#endregion getNetworkDefinition
+  //#region setNetworkDefinition
+  setNetworkDefinition: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/vm/setNetworkDefinition',
+        tags: ['vm'],
+        summary: 'Sets a virtual network.',
+        protect: true,
+      },
+    })
+    .input(networkDefinition.deepPartial())
+    .output(z.string())
+    .mutation(async function ({ input: definition, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      if (!definition.uuid) {
+        //genuuid
+      }
+      const result = networkDefinitionToXml(definition);
+      const builder = new XMLBuilder({
+        attributeNamePrefix: '@',
+        ignoreAttributes: false,
+      });
+      await setNetworkXml(builder.build({ network: result }));
+
+      if (definition.uuid) return definition.uuid;
+      const { stdout } = await execAsync(
+        'virsh net-uuid ' + escapeShellArgument(definition.name ?? '')
+      );
+      return stdout.trim();
+    }),
+  //#endregion setNetworkDefinition
+  //#region removeNetwork
+  removeNetwork: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/vm/setNetwork',
+        tags: ['vm'],
+        summary: 'Removes virtual network.',
+        protect: true,
+      },
+    })
+    .input(z.object({ uuid: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await execAsync(
+        'virsh net-undefine --network ' + escapeShellArgument(input.uuid)
+      );
+    }),
+  //#endregion setNetworkDefinition
+  //#region setNetworkAutostart
+  setNetworkAutostart: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/vm/setNetworkAutostart',
+        tags: ['vm'],
+        summary: 'Changes autostart of a network',
+        protect: true,
+      },
+    })
+    .input(z.object({ uuid: z.string(), autostart: z.boolean() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await execAsync(
+        'virsh net-autostart --network ' +
+          escapeShellArgument(input.uuid) +
+          input.autostart
+          ? ''
+          : ' --disable'
+      );
+    }),
+  //#endregion setNetworkAutostart
+  //#region startNetwork
+  startNetwork: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/vm/startNetwork',
+        tags: ['vm'],
+        summary: 'Changes autostart of a network',
+        protect: true,
+      },
+    })
+    .input(z.object({ uuid: z.string(), start: z.boolean().optional() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await execAsync(
+        'virsh ' +
+          (input.start ? 'net-start' : 'net-destroy') +
+          ' --network ' +
+          escapeShellArgument(input.uuid)
+      );
+    }),
+  //#endregion startNetwork
 });
 
 async function getDomainXml(vm: string) {
@@ -604,6 +738,26 @@ async function setDomainXml(xml: string) {
   } catch (exc) {
     console.log('EXC', exc);
     throw new Error('Failed to set domain xml: ' + xml, {
+      cause: JSON.stringify(exc),
+    });
+  }
+}
+async function getNetworkXml(network: string) {
+  const { stdout: xml } = await execAsync(
+    'virsh net-dumpxml ' + escapeShellArgument(network)
+  );
+  return xml;
+}
+
+async function setNetworkXml(xml: string) {
+  try {
+    console.log('Setting networkXML', xml);
+    await withFile(async function ({ path }) {
+      await writeFile(path, xml);
+      await execAsync('virsh net-define ' + escapeShellArgument(path));
+    });
+  } catch (exc) {
+    throw new Error('Failed to set network xml: ' + xml, {
       cause: JSON.stringify(exc),
     });
   }
