@@ -92,7 +92,7 @@ export default function Vm() {
                   <div
                     className={cn(
                       'absolute left-0 top-0 h-full w-full p-4',
-                      warning ? 'bg-yellow-950' : 'bg-gray-900'
+                      warning ? 'bg-yellow-950' : 'bg-secondary'
                     )}
                   >
                     <OsLogo
@@ -119,8 +119,8 @@ export default function Vm() {
                         warning
                           ? 'text-yellow-400'
                           : online
-                            ? 'text-green-500'
-                            : ''
+                          ? 'text-green-500'
+                          : ''
                       )}
                     >
                       {' '}
@@ -193,7 +193,7 @@ export default function Vm() {
           {virtualMachines
             .sort((a, b) => a.name.localeCompare(b.name))
             .map((vm) => (
-              <tr key={vm.name} className="even:bg-gray-900">
+              <tr key={vm.name} className="even:bg-secondary">
                 <td>
                   <input
                     type="checkbox"
