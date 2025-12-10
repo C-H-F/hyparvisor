@@ -104,7 +104,7 @@ export const fileRouter = trpc.router({
       } catch {}
       const fileWriteStream = createWriteStream(dst);
       const streamPipeline = promisify(pipeline);
-      await streamPipeline(await fetchResponse.body!, fileWriteStream);
+      await streamPipeline(fetchResponse.body!, fileWriteStream);
 
       await rename(dst, input.destination);
       db.delete(temporaries).where(eq(temporaries.key, key)).run();
