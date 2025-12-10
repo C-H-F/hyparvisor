@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { DeepPartial, isEmptyObject } from '../utils.js';
+import { isEmptyObject } from '../utils.js';
+import { DeepPartial } from '../../../common/src/utils.js';
 
 const forwardNat = z.object({
   mode: z.literal('nat'),
@@ -373,7 +374,9 @@ function interfaceFromXml(mutXmlData: object) {
   }
   return null;
 }
-function interfacesToXml(ifaces: string[]) {
-  const result = ifaces.map((iface) => ({ '@dev': iface }));
+function interfacesToXml(ifaces: (string | undefined)[]) {
+  const result = ifaces
+    .filter((x) => typeof x !== 'undefined')
+    .map((iface) => ({ '@dev': iface }));
   return result.length == 0 ? result[0] : result;
 }
