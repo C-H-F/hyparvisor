@@ -33,11 +33,11 @@ export function Networks() {
         <table>
           <thead>
             <tr>
+              <th>autostart</th>
               <th></th>
               <th>Name</th>
               {/* <th>UUID</th> */}
               <th>active</th>
-              <th>autostart</th>
               <th>persistant</th>
               <th>bridge</th>
               <th>Action</th>
@@ -48,6 +48,19 @@ export function Networks() {
               .sort((a, b) => a.name.localeCompare(b.name))
               .map((network) => (
                 <tr key={network.name}>
+                  <td>
+                    <Switch
+                      checked={network.autostart}
+                      onCheckedChange={async (value) => {
+                        console.log('autostart', network.uuid, value);
+                        await client.vm.setNetworkAutostart.mutate({
+                          uuid: 'virtual',
+                          autostart: true,
+                        });
+                        //setNetworks(await client.vm.getNetworks.query());
+                      }}
+                    />
+                  </td>
                   <td>
                     <Button
                       variant="ghost"
@@ -66,7 +79,6 @@ export function Networks() {
                   {/* <td>{network.uuid}</td> */}
 
                   <td>{network.active ? 'yes' : 'no'}</td>
-                  <td>{network.autostart ? 'yes' : 'no'}</td>
                   <td>{network.persistent ? 'yes' : 'no'}</td>
                   <td>{network.bridge}</td>
                   <td>
