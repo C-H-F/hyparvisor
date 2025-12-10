@@ -20,7 +20,7 @@ export function setWebSocketShellRequestTokenFunction(
 
 async function isUpdating() {
   try {
-    const response = await execAsync('screen -ls | grep .hyparvisor_update');
+    const response = await execAsync('pgrep -x pacman');
     return response.stdout.trim() !== '';
   } catch {
     return false;
@@ -210,17 +210,7 @@ export const systemRouter = trpc.router({
           message: 'Running updates...',
           code: 'TOO_MANY_REQUESTS',
         });
-      await fs.unlink('/root/update.log');
-      const ptyProcess = pty.spawn(getOsShell(), [], {
-        name: 'xterm-256color',
-        cols: 80,
-        rows: 30,
-        encoding: 'utf-8',
-      });
-      ptyProcess.write('screen -D -R -S hyparvisor_update\n');
-      ptyProcess.write(
-        'pacman --noconfirm -Syu > /root/update.log && pacman --noconfirm -Sc && echo "Update finished." >> /root/update.log && exit\n'
-      );
+      await execAsync('systemctl start hyparvisor-update');
     }),
   //#endregion update
   //#region isUpdating
