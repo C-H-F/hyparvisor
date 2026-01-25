@@ -1,10 +1,18 @@
 import StandardLayout from '@/components/layout/standard-layout';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from '@/components/shadcn/ui/alert';
 import { Button } from '@/components/shadcn/ui/button';
+import { Switch } from '@/components/shadcn/ui/switch';
 import { useAsyncEffect } from '@/lib/react-utils';
 import { Network } from '@/models';
 import { client } from '@/trpc-client';
 import {
+  AlertCircleIcon,
   NetworkIcon,
+  PackageCheckIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
@@ -29,6 +37,23 @@ export function Networks() {
           </Button>
         </Link>
       </div>
+
+      <Alert variant="destructive" className="mb-12">
+        <AlertCircleIcon className="pr-2" />
+        <Button className="float-right mb-8 ml-4">
+          <PackageCheckIcon className="mr-2 h-6 w-6" />
+          Set Up
+        </Button>
+        <AlertTitle>Open vSwitch not configured!</AlertTitle>
+        <AlertDescription>
+          Hyparvisor uses Open vSwitch for network administartion. Please set up
+          Open vSwitch. This can be done by pressing "Set Up" button.
+          Alternatively you can manually configure Open vSwitch. More
+          information about manual configuration can be found in our
+          documentation.
+        </AlertDescription>
+      </Alert>
+
       {networks.length > 0 ? (
         <table>
           <thead>
