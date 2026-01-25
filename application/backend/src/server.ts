@@ -16,14 +16,26 @@ import { startup } from './startup.js';
 
 export type AppRouter = typeof appRouter;
 
+const DEFAULT_PORT = 80;
+const DEFAULT_WEB_ROOT = '/usr/share/hyparvisor/html';
+
 const parsedArguments = parseArgs({
   args: process.argv,
-  options: { port: { type: 'string', short: 'p' }, htdocs: { type: 'string' } },
+  options: {
+    port: { type: 'string', short: 'p' },
+    'web-root': { type: 'string' },
+  },
   allowPositionals: true,
 });
 
-const port = toNumber(parsedArguments.values.port, 80);
-const htdocs = parsedArguments.values.htdocs ?? './htdocs';
+const port = toNumber(
+  parsedArguments.values.port,
+  toNumber(process.env.HYPARVISOR_PORT, DEFAULT_PORT)
+);
+const webRoot =
+  parsedArguments.values['web-root'] ??
+  process.env.HYPARVISOR_WEB_ROOT ??
+  DEFAULT_WEB_ROOT;
 const location = '/api';
 const app = express();
 const trpcExpressOptions: Parameters<typeof createExpressMiddleware>[0] = {
@@ -40,9 +52,9 @@ app.use(location, swaggerUi.serve);
 app.get(location, swaggerUi.setup(openApiDocument));
 
 //Host static files from _htdocs
-app.use(express.static(htdocs));
+app.use(express.static(webRoot));
 app.use(function (_req, res, _next) {
-  res.sendFile(path.join(htdocs, 'index.html'), { root: '.' });
+  res.sendFile(path.join(webRoot, 'index.html'), { root: webRoot });
 });
 
 const server = app.listen(port);
@@ -65,7 +77,9 @@ server.on('upgrade', (request, socket, head) => {
   }
 });
 
-console.log('Hyparvisor running at:');
+console.log('🚀 Hyparvisor running.');
+console.log(`🌐 Serving static files from: ${webRoot}`);
+console.log(`🔌 Listening on ports:`);
 for (const ip of getIpAddresses()) {
   console.log(
     `  - http://${ip.indexOf(':') >= 0 ? '[' + ip + ']' : ip}:${port}/`

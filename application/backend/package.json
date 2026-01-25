@@ -6,8 +6,8 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "start": "bun ./src/server.ts -- -p 3000",
-    "dev": "bun --watch ./src/server.ts -- -p 3000 --htdocs ../frontend/_dist",
+    "start": "bun ./src/server.ts",
+    "dev": "bun --watch ./src/server.ts",
     "prebuild": "npm run gen-sql",
     "build": "bun build --target bun --sourcemap=inline --minify src/server.ts --outfile _dist/hyparvisor.js",
     "clean": "rimraf ./_dist && rimraf ./_drizzle",
