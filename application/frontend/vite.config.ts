@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 import postcssConfig from './postcss.config.js';
 
 // https://vitejs.dev/config/
-const backend = '10.0.0.1:3000';
+const backend = '10.0.1.8:3000';
+// const backend = '10.0.2.52';
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -28,6 +29,9 @@ export default defineConfig({
   },
   build: {
     outDir: '_dist',
-    sourcemap: 'inline',
+    //sourcemap: 'inline',
+    sourcemap: false,
+    emptyOutDir: true,
+    target: 'esnext',
   },
 });

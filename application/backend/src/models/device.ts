@@ -48,7 +48,7 @@ export function pushDevicesFromXml<T extends Device>(
   if (Array.isArray(xmlData[key] as unknown)) {
     const arr = xmlData[key] as unknown[];
     let allEmpty = true;
-    for (let i = 0; i < arr.length ?? 0; i++)
+    for (let i = 0; i < arr.length; i++)
       if (!isEmptyObject(arr[i])) {
         allEmpty = false;
         break;

@@ -357,7 +357,7 @@ function interfacesFromXml(mutXmlData: object) {
     for (let i = mutXmlData.length - 1; i >= 0; i--) {
       if (isEmptyObject(mutXmlData[i])) mutXmlData.splice(i, 1);
     }
-    return result;
+    return result as string[];
   }
   if (typeof mutXmlData === 'object') {
     const result = interfaceFromXml(mutXmlData);

@@ -1,5 +1,5 @@
 {
-  "name": "hyparvisor-frontend",
+  "name": "frontend",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -7,7 +7,8 @@
   "license": "AGPL-3.0",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc && vite build",
+    "typecheck": "tsc --noEmit",
+    "build": "bun run typecheck && vite build",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "clean": "rimraf _dist"

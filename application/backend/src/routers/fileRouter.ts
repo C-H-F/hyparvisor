@@ -9,7 +9,6 @@ import {
   rename,
   open,
 } from 'node:fs/promises';
-import { createWriteStream } from 'node:fs';
 import path from 'node:path';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { execSync } from 'node:child_process';
@@ -18,8 +17,6 @@ import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
 import { execAsync } from '../virshManager.js';
-import { pipeline } from 'node:stream';
-import { promisify } from 'node:util';
 
 async function getFsEntry(dir: string, name: string) {
   const fullPath = path.join(dir, name);
@@ -102,9 +99,7 @@ export const fileRouter = trpc.router({
       try {
         db.insert(temporaries).values({ key }).run();
       } catch {}
-      const fileWriteStream = createWriteStream(dst);
-      const streamPipeline = promisify(pipeline);
-      await streamPipeline(fetchResponse.body!, fileWriteStream);
+      await Bun.write(dst, fetchResponse);
 
       await rename(dst, input.destination);
       db.delete(temporaries).where(eq(temporaries.key, key)).run();

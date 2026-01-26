@@ -1,5 +1,5 @@
 {
-  "name": "hyparvisor-server",
+  "name": "backend",
   "version": "0.0.1",
   "description": "Backend server application for hyparvisor",
   "main": "src/server.ts",
@@ -8,9 +8,11 @@
   "scripts": {
     "start": "bun ./src/server.ts",
     "dev": "bun --watch ./src/server.ts",
-    "prebuild": "npm run gen-sql",
-    "build": "bun build --target bun --sourcemap=inline --minify src/server.ts --outfile _dist/hyparvisor.js",
+    "_prebuild": "npm run gen-sql",
+    "_build": "bun build --target bun --sourcemap=inline --minify src/server.ts --outfile _dist/hyparvisor.js",
     "clean": "rimraf ./_dist && rimraf ./_drizzle",
+    "typecheck": "tsc --noEmit",
+    "build": "bun run typecheck && bun build --compile src/server.ts --outfile _dist/hyparvisor",
     "gen-sql": "drizzle-kit generate:sqlite --schema=./src/database/schema.ts --out=./_drizzle"
   },
   "author": "C-H-F",
