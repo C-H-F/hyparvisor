@@ -16,12 +16,25 @@ export type Action = z.infer<typeof action>;
 export async function runServerActions() {
   // Delete all temporary files that still exist from the last session.
   await deleteTemporaryFiles();
-  updateDomainActions();
+  await updateDomainActions();
 }
-
+let errShown = false;
 async function updateDomainActions() {
   async function implementation() {
-    const vms = await listAllVirtualMachines();
+    const vms = await listAllVirtualMachines().catch((err) => {
+      // virsh might not be installed!
+      // Catch this case by returning an empty array here.
+      if (!errShown) {
+        if (
+          'stderr' in err &&
+          err.stderr.indexOf('virsh: command not found') >= 0
+        ) {
+          console.warn('virsh not installed!');
+        } else console.error('Error listing VMs', err);
+        errShown = true;
+      }
+      return [];
+    });
     for (const vm of vms) {
       const stateValues = Object.values(vmState.Values);
       const lastStateInformation = db
