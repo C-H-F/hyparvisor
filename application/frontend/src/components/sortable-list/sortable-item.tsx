@@ -57,7 +57,7 @@ export function SortableItem({
   return (
     <SortableItemContext.Provider value={context}>
       <li
-        className={'SortableItem flex items-center' + className ?? ''}
+        className={'SortableItem flex items-center' + className}
         ref={setNodeRef}
         style={style}
       >
