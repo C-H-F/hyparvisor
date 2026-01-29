@@ -17,7 +17,7 @@ import { startup } from './startup.js';
 export type AppRouter = typeof appRouter;
 
 let pkgname = path.basename(process.execPath);
-if (pkgname == 'bun' || 'bun.exe') pkgname = 'hyparvisor';
+if (pkgname == 'bun' || pkgname == 'bun.exe') pkgname = 'hyparvisor';
 const DEFAULT_PORT = 80;
 const DEFAULT_WEB_ROOT = '/usr/share/' + pkgname + '/html';
 
@@ -56,7 +56,7 @@ app.get(location, swaggerUi.setup(openApiDocument));
 //Host static files from _htdocs
 app.use(express.static(webRoot));
 app.use(function (_req, res, _next) {
-  res.sendFile(path.join(webRoot, 'index.html'), { root: webRoot });
+  res.sendFile('index.html', { root: webRoot });
 });
 
 const server = app.listen(port);
