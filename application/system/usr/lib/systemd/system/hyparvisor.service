@@ -1,0 +1,14 @@
+[Unit]
+Description=Hyparvisor web server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/hyparvisor
+Type=exec
+Restart=always
+StandardOutput=tty
+StandardError=tty
+
+[Install]
+WantedBy=getty.target

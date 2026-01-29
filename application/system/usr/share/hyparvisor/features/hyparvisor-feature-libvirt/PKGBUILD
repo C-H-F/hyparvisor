@@ -1,0 +1,11 @@
+pkgname=hyparvisor-feature-libvirt
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Installs libvirt for Hyparvisor"
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+depends=(
+  "hyparvisor"
+  "libvirt"
+)

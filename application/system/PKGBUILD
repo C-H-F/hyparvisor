@@ -1,0 +1,107 @@
+# PKGBUILD
+pkgname=hyparvisor
+pkgver=r180.c133ffe
+pkgrel=1
+pkgdesc="Web interface for administrating KVM and QEMU-based hypervisors using libvirt."
+arch=('x86_64')
+url="https://hyparvisor.com"
+license=('AGPL3')
+provides=('hyparvisor')
+conflicts=('hyparvisor')
+depends=(
+  # # v0.0.0
+  # "qemu-base"
+  # "libvirt"
+  # "iptables-nft"
+  # "dnsmasq"
+  # "dmidecode"
+  # "bridge-utils"
+  # "openbsd-netcat"
+  # "openssh"
+  # "curl"
+  # "tar"
+  # "expect"
+  # "libosinfo"
+
+  # "bun"
+  # # v0.0.3
+  # "fakeroot"
+  # "pacman-contrib"
+  # "docker"
+  # #"linux-firmware-qlogic"
+  # "openvswitch"
+  "glibc" # Required for Bun
+)
+makedepends=(
+  "bun"
+  "git"
+)
+optdepends=(
+  "base-devel: Required for automatic installation of features."
+  "hyparvisor-feature-openvswitch: Virtual switch management"
+  "hyparvisor-feature-curl: Download files from URL in file browser"
+  "hyparvisor-feature-libvirt: Virtual machine management"
+  "hyparvisor-feature-qemu-base: Core vm functionality"
+)
+
+# Build from checked out repository
+source=("${pkgname}::git+file://$(realpath "${startdir}/../../")")
+# # Build from GitHub
+# source=(https://github.com/C-H-F/hyparvisor/releases/download/v${pkgver}/hyparvisor.tar.gz")
+
+md5sums=('SKIP')
+
+pkgver() {
+  cd "$pkgname"
+  # Creates something like: 0.0.3.r15.g8a2b3c
+  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+prepare() {
+  cd "$pkgname"
+  cd application
+  msg "Installing dependencies..."
+  bun install --frozen-lockfile
+}
+
+build() {
+  cd "$pkgname"
+  cd application
+  msg "Building project..."
+  bun run deploy
+}
+
+package() {
+  cd "$pkgname"
+  cd application
+
+  # /usr/bin
+  install -Dm755 "_dist/hyparvisor" "$pkgdir/usr/bin/$pkgname"
+  
+  # /usr/share/hyparvisor/html
+  install -d "$pkgdir/usr/share/$pkgname/html"
+  cp -R "_dist/html_root/." "$pkgdir/usr/share/$pkgname/html/"
+  find "$pkgdir/usr/share/$pkgname/html" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/$pkgname/html" -type f -exec chmod 644 {} +
+
+  # /usr/share/hyparivsor/features
+  install -d "$pkgdir/usr/share/$pkgname/features"
+  cp -R "system/usr/share/hyparvisor/features/." "$pkgdir/usr/share/$pkgname/features"
+  find "$pkgdir/usr/share/$pkgname/features" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/$pkgname/features" -type f -exec chmod 644 {} +
+
+  # /usr/share/doc/hyparvisor
+  install -d "$pkgdir/usr/share/doc/$pkgname"
+  cp -R "system/usr/share/doc/hyparvisor/." "$pkgdir/usr/share/doc/$pkgname"
+  find "$pkgdir/usr/share/doc/$pkgname" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/doc/$pkgname" -type f -exec chmod 644 {} +
+
+  # TODO: /usr/share/man/man1/hyparvisor.1
+
+  # /usr/lib/systemd/system
+  install -Dm644 "system/usr/lib/systemd/system/hyparvisor.service" "$pkgdir/usr/lib/systemd/system/$pkgname.service"
+  install -Dm644 "system/usr/lib/systemd/system/hyparvisor-update.service" "$pkgdir/usr/lib/systemd/system/$pkgname-update.service"
+
+  install -Dm644 "../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+}

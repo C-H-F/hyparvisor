@@ -16,8 +16,10 @@ import { startup } from './startup.js';
 
 export type AppRouter = typeof appRouter;
 
+let pkgname = path.basename(process.execPath);
+if (pkgname == 'bun' || 'bun.exe') pkgname = 'hyparvisor';
 const DEFAULT_PORT = 80;
-const DEFAULT_WEB_ROOT = '/usr/share/hyparvisor/html';
+const DEFAULT_WEB_ROOT = '/usr/share/' + pkgname + '/html';
 
 const parsedArguments = parseArgs({
   args: process.argv,

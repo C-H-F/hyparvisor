@@ -15,8 +15,8 @@ switch (task) {
     await $`bun run clean`;
     await $`bun run build`;
     await $`mkdir -p _dist/html_root`;
-    await $`cp -R backend/_dist/* _dist/`;
-    await $`cp -R frontend/_dist/ _dist/html_root/`;
+    await $`cp -R backend/_dist/. _dist/`;
+    await $`cp -R frontend/_dist/. _dist/html_root/`;
     break;
   case "clean":
     await $`rm -rf _dist`;

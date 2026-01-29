@@ -1,0 +1,10 @@
+# Hyparvisor
+
+Hyparvisor is a web management software for virtual machines.
+
+Please visit https://hyparvisor.com for more information.
+
+## Uninstall Hyparvisor
+
+Hyparvisor uses feature packages. To remove it you need to call `pacman -Rcns hyparvisor`.
+Usually it should be safe to remove Hyparvisor with the `-c` flag since nothing else normally relies on Hyparvisor.

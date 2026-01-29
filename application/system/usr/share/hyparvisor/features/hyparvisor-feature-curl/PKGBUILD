@@ -1,0 +1,11 @@
+pkgname=hyparvisor-feature-curl
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Installs curl for Hyparvisor"
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+depends=(
+  "hyparvisor"
+  "curl"
+)

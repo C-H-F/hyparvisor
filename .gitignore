@@ -6,3 +6,7 @@ node_modules
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+# PKGBUILD
+/application/system/hyparvisor/
+/application/system/pkg/
+/application/system/src/
