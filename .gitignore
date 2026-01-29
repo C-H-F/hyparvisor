@@ -10,3 +10,4 @@ node_modules
 /application/system/hyparvisor/
 /application/system/pkg/
 /application/system/src/
+/application/system/hyparvisor-*.pkg.tar.zst

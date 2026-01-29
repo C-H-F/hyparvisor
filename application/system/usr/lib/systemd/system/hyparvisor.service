@@ -4,6 +4,9 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
+User=hyparvisor
+Group=hyparvisor
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 ExecStart=/usr/bin/hyparvisor
 Type=exec
 Restart=always
