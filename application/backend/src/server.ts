@@ -8,16 +8,14 @@ import { createContext } from './context.js';
 import { createWebsocketShell } from './wsShell.js';
 import { setWebSocketShellRequestTokenFunction } from './routers/systemRouter.js';
 import { createWebsockifyWrapper } from './websockify.js';
-import path from 'path';
 import { parseArgs } from 'node:util';
 import { getIpAddresses, toNumber } from './utils.js';
 import { runServerActions } from './serverActions.js';
 import { startup } from './startup.js';
+import { pkgname } from './common.js';
 
 export type AppRouter = typeof appRouter;
 
-let pkgname = path.basename(process.execPath);
-if (pkgname == 'bun' || pkgname == 'bun.exe') pkgname = 'hyparvisor';
 const DEFAULT_PORT = 80;
 const DEFAULT_WEB_ROOT = '/usr/share/' + pkgname + '/html';
 
