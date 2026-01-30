@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid';
 import { WebSocketServer } from 'ws';
 import { getOsShell } from './utils.js';
-import * as pty from './botchUpPty.js';
+import * as pty from 'bun-pty';
 
 export function createWebsocketShell(url: string) {
   const websocketServer = new WebSocketServer({ noServer: true });
@@ -51,9 +51,9 @@ export function createWebsocketShell(url: string) {
             cols: 80,
             rows: 30,
             cwd: process.env.HOME,
-            env: process.env,
+            env: process.env as Record<string, string>,
           });
-          ptyProcess.onData((data) => websocket.send(data));
+          ptyProcess.onData((data: any) => websocket.send(data));
 
           websocket.on('message', (msg) => {
             const pkg = JSON.parse(msg.toString('utf8')) as unknown;
