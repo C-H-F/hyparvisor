@@ -8,7 +8,8 @@
     "dev": "bun operations.ts dev",
     "clean": "bun operations.ts clean",
     "build": "bun operations.ts build",
-    "deploy": "bun operations.ts deploy"
+    "deploy": "bun operations.ts deploy",
+    "typecheck": "bun operations.ts typecheck"
   },
   "workspaces": [
     "backend",
