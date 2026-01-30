@@ -106,6 +106,9 @@ package() {
   # /usr/lib/sysusers.d
   install -Dm644 "system/usr/lib/sysusers.d/hyparvisor.conf" "$pkgdir/usr/lib/sysusers.d/$pkgname.conf"
 
+  # /usr/lib/tmpfiles.d
+  install -Dm644 "system/usr/lib/tmpfiles.d/hyparvisor.conf" "$pkgdir/usr/lib/tmpfiles.d/$pkgname.conf"
+
   install -Dm644 "../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 
 }
