@@ -20,6 +20,11 @@ switch (task) {
     break;
   case "clean":
     await $`rm -rf _dist`;
+    // Cleanup stuff from makepkg in system folder too.
+    await $`rm -rf system/pkg`;
+    await $`rm -rf system/src`;
+    await $`rm -rf system/hyparvisor`;
+    await $`find system -name "hyparvisor-*.pkg.tar.zst" -delete`;
   default:
     await Promise.all(
       projects.map((dir) => $`bun run ${task}`.cwd("./" + dir)),
