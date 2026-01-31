@@ -4,9 +4,13 @@ import { exec, execSync } from 'child_process';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { promisify } from 'util';
 import { TRPCError } from '@trpc/server';
-import { toNumber } from '../utils.js';
+import { isCommandAvailable, toNumber } from '../utils.js';
 import { mapObject } from '../../../common/src/utils.js';
 import bytes from 'bytes-iec';
+import fs from 'fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { pkgname } from '../common.js';
 const execAsync = promisify(exec);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
@@ -474,4 +478,133 @@ export const systemRouter = trpc.router({
       return resultArray;
     }),
   //#endregion getNetworkInterfaces
+
+  //#region isCommandAvailable
+  isCommandAvailable: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/isCommandAvailable',
+        tags: ['system'],
+        summary:
+          'Checks if one or more commands are available. Only commands' +
+          ' used by the system are allowed. (virsh)',
+      },
+    })
+    .input(z.object({ data: z.string() }))
+    .output(z.boolean().nullable().array())
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      let data = JSON.parse(input.data);
+      const arr = Array.isArray(data) ? data.map((x) => x + '') : [data + ''];
+
+      const allowedCommands = ['virsh'];
+      return Promise.all(
+        arr.map((x) => {
+          if (allowedCommands.indexOf(x) < 0) return null;
+          return isCommandAvailable(x);
+        })
+      );
+    }),
+  //#endregion isCommandAvailable
+
+  //#region installFeature
+  installFeature: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/system/installFeature',
+        tags: ['system'],
+        summary:
+          'Checks if one or more commands are available. Only commands' +
+          ' used by the system are allowed. (virsh)',
+      },
+    })
+    .input(
+      z.object({
+        feature: z
+          .string()
+          .min(1)
+          .max(50)
+          .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Invalid feature name format'),
+      })
+    )
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+
+      const featureDir = `/usr/share/${pkgname}/features`;
+      const pkgbuildSrc = `${featureDir}/hyparvisor-feature-${path.basename(
+        input.feature
+      )}/PKGBUILD`;
+
+      // Security check
+      try {
+        const realPath = await fs.realpath(pkgbuildSrc);
+        if (!realPath.startsWith(featureDir)) {
+          throw new Error('Security violation: Path traversal detected!');
+        }
+      } catch (e) {
+        // Wenn realpath fehlschlägt (Datei nicht da), ist das auch ein valider Fehler
+        throw new Error(`Feature '${input.feature}' not found or invalid.`);
+      }
+
+      const tempDir = await fs.mkdtemp(
+        path.join(os.tmpdir(), 'hyparvisor-build-')
+      );
+      const pkgbuildDst = path.join(tempDir, 'PKGBUILD');
+
+      try {
+        await fs.copyFile(pkgbuildSrc, pkgbuildDst);
+
+        const buildProc = Bun.spawn(['makepkg', '-s', '--noconfirm'], {
+          cwd: tempDir,
+          env: {
+            ...process.env,
+            HOME: tempDir,
+            PKGDEST: tempDir,
+          },
+        });
+        await buildProc.exited;
+
+        if (buildProc.exitCode !== 0) {
+          const stderr = await new Response(buildProc.stderr).text();
+          throw new Error(`Build failed: ${stderr}`);
+        }
+
+        const files = await fs.readdir(tempDir);
+        const pkgFile = files.find((f) => f.endsWith('.pkg.tar.zst'));
+
+        if (!pkgFile) {
+          throw new Error('Build successful, but no package file found!');
+        }
+
+        const installProc = Bun.spawn(
+          ['sudo', 'pacman', '-U', '--noconfirm', pkgFile],
+          {
+            cwd: tempDir,
+          }
+        );
+        await installProc.exited;
+
+        if (installProc.exitCode !== 0) {
+          const stderr = await new Response(installProc.stderr).text();
+          throw new Error(`Installation failed: ${stderr}`);
+        }
+
+        if (input.feature === 'libvirt') {
+          // Start and enable libvirtd
+          const startProc = Bun.spawn(
+            ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
+            {}
+          );
+          await startProc.exited;
+        }
+      } catch (err) {
+        throw err;
+      } finally {
+        await fs.rm(tempDir, { recursive: true, force: true });
+      }
+    }),
+  //#endregion installFeature
 });

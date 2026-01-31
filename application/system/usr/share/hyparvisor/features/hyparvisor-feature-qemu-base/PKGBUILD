@@ -5,6 +5,7 @@ pkgdesc="Installs qemu-base for Hyparvisor"
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')
+options=('!strip')
 depends=(
   "hyparvisor"
   "qemu-base"

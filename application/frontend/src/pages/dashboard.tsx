@@ -1,5 +1,5 @@
 import StandardLayout from '@/components/layout/standard-layout';
-import { useInterval } from '@/lib/react-utils';
+import { useAsyncEffect, useInterval } from '@/lib/react-utils';
 import { client } from '@/trpc-client';
 import { useState } from 'react';
 import { EChart } from '@/components/echarts/echart';
@@ -7,35 +7,82 @@ import { Card } from '@/components/shadcn/ui/card';
 import { Gauge } from '@/components/echarts/gauge';
 import moment from 'moment';
 import bytes from 'bytes-iec';
-import { CpuIcon, MemoryStickIcon } from 'lucide-react';
+import {
+  AlertCircleIcon,
+  CpuIcon,
+  MemoryStickIcon,
+  PackageCheckIcon,
+} from 'lucide-react';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from '@/components/shadcn/ui/alert';
+import { Button } from '@/components/shadcn/ui/button';
 
 export default function Dashboard() {
+  const [virshAvailable, setVirshAvailable] = useState<boolean | null>(null);
   const [totalCpuUsage, setTotalCpuUsage] = useState(0);
   const [totalMemoryUsage, setTotalMemoryUsage] = useState(0);
   const [maxMemory, setMaxMemory] = useState(1);
   const [cpuHistory, setCpuHistory] = useState([
     [new Date().toISOString(), 0, 0],
   ]);
-  useInterval(async () => {
-    const cpuRes = await client.system.getCpuUsage.query();
-    const memRes = await client.system.getMemoryUsage.query();
-    const cpuUsage = cpuRes.usage ?? 0;
-    const maxMem = memRes.total ?? 0;
-    const freeMem = memRes.free ?? 0;
-    const memUsage = maxMem - freeMem;
-    setTotalMemoryUsage(memUsage);
-    setTotalCpuUsage(cpuUsage);
-    setMaxMemory(maxMem);
+  useInterval(
+    async (_) => {
+      if (virshAvailable !== true) return;
+      const cpuRes = await client.system.getCpuUsage.query();
+      const memRes = await client.system.getMemoryUsage.query();
+      const cpuUsage = cpuRes.usage ?? 0;
+      const maxMem = memRes.total ?? 0;
+      const freeMem = memRes.free ?? 0;
+      const memUsage = maxMem - freeMem;
+      setTotalMemoryUsage(memUsage);
+      setTotalCpuUsage(cpuUsage);
+      setMaxMemory(maxMem);
 
-    setCpuHistory((cpuHistory) => {
-      const result = [...cpuHistory, [new Date().toISOString(), cpuUsage]];
-      while (result.length > 60) result.shift();
-      return result;
-    });
-  }, 1000);
+      setCpuHistory((cpuHistory) => {
+        const result = [...cpuHistory, [new Date().toISOString(), cpuUsage]];
+        while (result.length > 60) result.shift();
+        return result;
+      });
+    },
+    1000,
+    [virshAvailable]
+  );
+  useAsyncEffect(checkVirshAvailability, []);
 
   return (
     <StandardLayout>
+      {virshAvailable === false && (
+        <Alert variant="destructive" className="mb-12">
+          <AlertCircleIcon className="pr-2" />
+          <Button
+            className="float-right mb-8 ml-4"
+            onClick={async () => {
+              setVirshAvailable(null);
+              try {
+                await client.system.installFeature.mutate({
+                  feature: 'libvirt',
+                });
+              } catch {}
+              await checkVirshAvailability();
+            }}
+          >
+            <PackageCheckIcon className="mr-2 h-6 w-6" />
+            Set Up
+          </Button>
+          <AlertTitle>libvirt not installed!</AlertTitle>
+          <AlertDescription>
+            Hyparvisor requires libvirt for many things like managing virtual
+            machines. Please set up libvirt. This can be done by pressing "Set
+            Up" button. Alternatively you can manually install libvirt. More
+            information about manual configuration can be found in our
+            documentation.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <Card className="relative m-3 inline-flex w-fit flex-row overflow-hidden">
         <CpuIcon className="absolute -left-5 -top-5 z-0 h-40 w-40 -rotate-12 opacity-[0.02]" />
         <Gauge
@@ -105,4 +152,11 @@ export default function Dashboard() {
       </Card>
     </StandardLayout>
   );
+
+  async function checkVirshAvailability() {
+    const res = await client.system.isCommandAvailable.query({
+      data: JSON.stringify(['virsh']),
+    });
+    setVirshAvailable(res[0]);
+  }
 }

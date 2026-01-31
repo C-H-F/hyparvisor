@@ -32,6 +32,8 @@ depends=(
   # #"linux-firmware-qlogic"
   # "openvswitch"
   "glibc" # Required for Bun
+  "sudo"
+  "fakeroot" # Required to automatically install featuers
 )
 makedepends=(
   "bun"
@@ -108,6 +110,9 @@ package() {
 
   # /usr/lib/tmpfiles.d
   install -Dm644 "system/usr/lib/tmpfiles.d/hyparvisor.conf" "$pkgdir/usr/lib/tmpfiles.d/$pkgname.conf"
+
+  # /etc/sudoers.d
+  install -Dm440 "system/etc/sudoers.d/hyparvisor" "$pkgdir/etc/sudoers.d/$pkgname"
 
   install -Dm644 "../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 

@@ -67,3 +67,7 @@ export async function isFile(path: string) {
     return false;
   }
 }
+
+export async function isCommandAvailable(command: string) {
+  return Bun.which(command) !== null;
+}
