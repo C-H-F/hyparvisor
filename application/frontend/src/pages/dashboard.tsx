@@ -30,19 +30,28 @@ export default function Dashboard() {
   ]);
   useInterval(
     async (_) => {
-      if (virshAvailable !== true) return;
-      const cpuRes = await client.system.getCpuUsage.query();
+      const historyEmpty = cpuHistory.length == 1;
+      const cpuHistoryRes = await client.system.getCpuUsage.query({
+        amount: historyEmpty ? 60 : 1,
+      });
+      const cpuRes = cpuHistoryRes[0];
       const memRes = await client.system.getMemoryUsage.query();
       const cpuUsage = cpuRes.usage ?? 0;
       const maxMem = memRes.total ?? 0;
-      const freeMem = memRes.free ?? 0;
+      const freeMem = memRes.available ?? 0;
       const memUsage = maxMem - freeMem;
       setTotalMemoryUsage(memUsage);
       setTotalCpuUsage(cpuUsage);
       setMaxMemory(maxMem);
 
       setCpuHistory((cpuHistory) => {
-        const result = [...cpuHistory, [new Date().toISOString(), cpuUsage]];
+        const result = [
+          ...cpuHistory,
+          ...cpuHistoryRes.map((x) => [
+            new Date(x.time).toISOString(),
+            x.usage,
+          ]),
+        ];
         while (result.length > 60) result.shift();
         return result;
       });

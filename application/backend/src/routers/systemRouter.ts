@@ -4,13 +4,12 @@ import { exec, execSync } from 'child_process';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { promisify } from 'util';
 import { TRPCError } from '@trpc/server';
-import { isCommandAvailable, toNumber } from '../utils.js';
-import { mapObject } from '../../../common/src/utils.js';
-import bytes from 'bytes-iec';
+import { isCommandAvailable } from '../utils.js';
 import fs from 'fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { pkgname } from '../common.js';
+import { getCpuUsage } from '../cpuMonitor.js';
 const execAsync = promisify(exec);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
@@ -324,36 +323,26 @@ export const systemRouter = trpc.router({
         summary: 'Returns the CPU usage in percent.',
       },
     })
-    .input(z.void())
+    .input(z.object({ amount: z.number() }).optional())
     .output(
-      z.object({
-        usage: z.number().nullable(),
-        user: z.number().nullable(),
-        system: z.number().nullable(),
-        idle: z.number().nullable(),
-        iowait: z.number().nullable(),
-      })
+      z
+        .object({
+          time: z.number(),
+          usage: z.number(),
+          user: z.number(),
+          nice: z.number(),
+          system: z.number(),
+          idle: z.number(),
+          iowait: z.number(),
+          irq: z.number(),
+          softirq: z.number(),
+          steal: z.number(),
+        })
+        .array()
     )
-    .query(async function () {
-      const { stdout } = await execAsync('virsh nodecpustats --percent', {
-        encoding: 'utf8',
-      });
-      return {
-        usage: toNumber(
-          /usage\s*:\s*(\d+(?:\.\d*)?)%/g.exec(stdout)?.[1],
-          null
-        ),
-        user: toNumber(/user\s*:\s*(\d+(?:\.\d*)?)%/g.exec(stdout)?.[1], null),
-        system: toNumber(
-          /system\s*:\s*(\d+(?:\.\d*)?)%/g.exec(stdout)?.[1],
-          null
-        ),
-        idle: toNumber(/idle\s*:\s*(\d+(?:\.\d*)?)%/g.exec(stdout)?.[1], null),
-        iowait: toNumber(
-          /iowait\s*:\s*(\d+(?:\.\d*)?)%/g.exec(stdout)?.[1],
-          null
-        ),
-      };
+    .query(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      return getCpuUsage(input?.amount ?? 1);
     }),
   //#endregion getCpuUsage
   //#region getMemoryUsage
@@ -373,24 +362,33 @@ export const systemRouter = trpc.router({
         free: z.number().nullable(),
         buffers: z.number().nullable(),
         cached: z.number().nullable(),
+        available: z.number().nullable(),
       })
     )
     .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
-      const { stdout } = await execAsync('virsh nodememstats', {
-        encoding: 'utf8',
-      });
-      const matches = {
-        total: /total\s*:\s*(\d+(?:\.\d*)?)\s*(\w*)/g.exec(stdout),
-        free: /free\s*:\s*(\d+(?:\.\d*)?)\s*(\w*)/g.exec(stdout),
-        buffers: /buffers\s*:\s*(\d+(?:\.\d*)?)\s*(\w*)/g.exec(stdout),
-        cached: /cached\s*:\s*(\d+(?:\.\d*)?)\s*(\w*)/g.exec(stdout),
+      const data = await fs.readFile('/proc/meminfo', 'utf8');
+
+      // Reads the kB value from the file.
+      // Input format example: "MemTotal:       16303032 kB"
+      const getKbVal = (key: string) => {
+        const match = data.match(new RegExp(`${key}:\\s+(\\d+)`));
+        return match ? parseInt(match[1], 10) : 0;
       };
-      return mapObject(matches, (key, value) => {
-        const amount = toNumber(value?.[1], null);
-        if (amount === null) return [key, null];
-        return [key, bytes.parse(amount + (value?.[2] ?? 'b'))];
-      });
+
+      const total = getKbVal('MemTotal');
+      const available = getKbVal('MemAvailable');
+      const free = getKbVal('MemFree');
+      const buffers = getKbVal('Buffers');
+      const cached = getKbVal('Cached');
+      const toBytes = (kb: number) => kb * 1024;
+      return {
+        total: toBytes(total),
+        free: toBytes(free),
+        buffers: toBytes(buffers),
+        cached: toBytes(cached),
+        available: toBytes(available),
+      };
     }),
   //#endregion getMemoryUsage
   //#region getNetworkInterfaces
