@@ -31,9 +31,11 @@ depends=(
   # "docker"
   # #"linux-firmware-qlogic"
   # "openvswitch"
+  
   "glibc" # Required for Bun
   "sudo"
   "fakeroot" # Required to automatically install featuers
+  "pacman-contrib" # Required for update check
 )
 makedepends=(
   "bun"

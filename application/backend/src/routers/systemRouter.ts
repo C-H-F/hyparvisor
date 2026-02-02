@@ -131,7 +131,7 @@ async function getUpdatesImpl() {
       });
     }
   } catch (ex) {
-    console.error(ex);
+    throw new Error('Error getting updates! ' + ex);
   }
   return { packages };
 }
