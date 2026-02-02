@@ -60,7 +60,7 @@ export default function Update() {
                 <MonitorDownIcon className="mr-3 h-8 w-8" />
                 <span>Start update</span>
               </Button>
-
+              <h2 className="mb-4 text-2xl">Updates</h2>
               <Table>
                 <TableCaption>
                   Found {packages.length} packages ready to update.
@@ -82,7 +82,9 @@ export default function Update() {
                           <a
                             className="hover:underline"
                             target="_blank"
-                            href={`https://archlinux.org/packages/${encodeURIComponent(pkg.repository)}/x86_64/${encodeURIComponent(pkg.name)}`}
+                            href={`https://archlinux.org/packages/${encodeURIComponent(
+                              pkg.repository
+                            )}/x86_64/${encodeURIComponent(pkg.name)}`}
                           >
                             {pkg.name}{' '}
                             <ExternalLinkIcon className="inline-block h-3 w-3 opacity-25" />

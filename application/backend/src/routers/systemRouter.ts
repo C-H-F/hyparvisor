@@ -75,6 +75,76 @@ const zNetworkInterface = z.object({
   _raw: z.unknown().optional(),
 });
 
+async function getUpdatesImpl() {
+  type RepositoryName = 'core' | 'extra' | 'other';
+  const packages: {
+    name: string;
+    currentVersion: string;
+    latestVersion: string;
+    repository: RepositoryName;
+  }[] = [];
+  const packageRepositories: Record<string, RepositoryName> = {};
+  const repositories = ['core', 'extra'] as const;
+  for (const repository of repositories)
+    try {
+      const paclistProc = Bun.spawn(['paclist', repository]);
+      await paclistProc.exited;
+      if (paclistProc.exitCode !== 0) {
+        console.error(
+          `Error getting paclist for ${JSON.stringify(repository)}.`
+        );
+        continue;
+      }
+      const response = await paclistProc.stdout.text();
+      const regex = /(.*)\s([^\s\n]+)$/gm;
+      while (true) {
+        const match = regex.exec(response);
+        if (!match) break;
+        packageRepositories[match[1]] = repository;
+      }
+    } catch {}
+  try {
+    const checkupdatesProc = Bun.spawn(['checkupdates', '--nocolor']);
+    await checkupdatesProc.exited;
+
+    if (checkupdatesProc.exitCode === 2) {
+      return { packages: [] };
+    }
+    if (checkupdatesProc.exitCode !== 0) {
+      const stderrMsg = await new Response(checkupdatesProc.stderr).text();
+      throw new Error(`Checkupdates failed: ${stderrMsg}`);
+    }
+    const response = await checkupdatesProc.stdout.text();
+    const regex = /(.*)\s([^\s]+)\s->\s([^\s\n]+)$/gm;
+    while (true) {
+      const match = regex.exec(response);
+      if (!match) break;
+      const name = match[1];
+      const currentVersion = match[2];
+      const latestVersion = match[3];
+      const repository = packageRepositories[name] ?? 'other';
+      packages.push({
+        name,
+        currentVersion,
+        latestVersion,
+        repository,
+      });
+    }
+  } catch (ex) {
+    console.error(ex);
+  }
+  return { packages };
+}
+let getUpdatesPromise: ReturnType<typeof getUpdatesImpl> | null = null;
+const getUpdates = () => {
+  if (getUpdatesPromise) return getUpdatesPromise;
+  getUpdatesPromise = getUpdatesImpl();
+  getUpdatesPromise.finally(() => {
+    getUpdatesPromise = null;
+  });
+  return getUpdatesPromise;
+};
+
 export const systemRouter = trpc.router({
   //#region uptime
   uptime: trpc.procedure
@@ -142,52 +212,7 @@ export const systemRouter = trpc.router({
     )
     .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
-      type RepositoryName = 'core' | 'extra' | 'other';
-      const packages: {
-        name: string;
-        currentVersion: string;
-        latestVersion: string;
-        repository: RepositoryName;
-      }[] = [];
-      const packageRepositories: Record<string, RepositoryName> = {};
-      const repositories = ['core', 'extra'] as const;
-      for (const repository of repositories)
-        try {
-          const { stdout: response } = await execAsync(
-            'paclist ' + JSON.stringify(repository),
-            {
-              encoding: 'utf8',
-            }
-          );
-          const regex = /(.*)\s([^\s\n]+)$/gm;
-          while (true) {
-            const match = regex.exec(response);
-            if (!match) break;
-            packageRepositories[match[1]] = repository;
-          }
-        } catch {}
-
-      try {
-        const { stdout: response } = await execAsync('checkupdates', {
-          encoding: 'utf8',
-        });
-        const regex = /(.*)\s([^\s]+)\s->\s([^\s\n]+)$/gm;
-        while (true) {
-          const match = regex.exec(response);
-          if (!match) break;
-          const name = match[1];
-          const currentVersion = match[2];
-          const latestVersion = match[3];
-          const repository = packageRepositories[name] ?? 'other';
-          packages.push({
-            name,
-            currentVersion,
-            latestVersion,
-            repository,
-          });
-        }
-      } catch {}
-      return { packages };
+      return await getUpdates();
     }),
   //#endregion getUpdates
   //#region update
