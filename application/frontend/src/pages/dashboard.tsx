@@ -138,7 +138,6 @@ export default function Dashboard() {
             tooltip: {
               trigger: 'axis',
               formatter: (x) => {
-                console.log(x);
                 const date = (x as any)?.[0]?.value?.[0];
                 const perc = (x as any)?.[0]?.value?.[1];
                 return moment(date).format('LTS') + '<br />' + perc + '%';
