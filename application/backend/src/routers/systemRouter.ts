@@ -95,7 +95,7 @@ async function getUpdatesImpl() {
         );
         continue;
       }
-      const response = await paclistProc.stdout.text();
+      const response = await new Response(paclistProc.stdout).text();
       const regex = /(.*)\s([^\s\n]+)$/gm;
       while (true) {
         const match = regex.exec(response);
@@ -114,7 +114,7 @@ async function getUpdatesImpl() {
       const stderrMsg = await new Response(checkupdatesProc.stderr).text();
       throw new Error(`Checkupdates failed: ${stderrMsg}`);
     }
-    const response = await checkupdatesProc.stdout.text();
+    const response = await new Response(checkupdatesProc.stdout).text();
     const regex = /(.*)\s([^\s]+)\s->\s([^\s\n]+)$/gm;
     while (true) {
       const match = regex.exec(response);
