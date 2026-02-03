@@ -1,4 +1,5 @@
 import {
+  BoxesIcon,
   Folder,
   Home,
   Menu,
@@ -130,6 +131,19 @@ export default function Sidebar() {
                   >
                     <PackageCheck className="mr-3 inline h-4 w-4" />
                     <span>Update</span>
+                  </div>
+                </Link>
+              </li>
+              <li>
+                <Link to="/system/features">
+                  <div
+                    className={menuEntryClasses('^/system/features$', [
+                      'p-1',
+                      'pl-7',
+                    ])}
+                  >
+                    <BoxesIcon className="mr-3 inline h-4 w-4" />
+                    <span>Features</span>
                   </div>
                 </Link>
               </li>

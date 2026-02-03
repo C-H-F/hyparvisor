@@ -13,6 +13,7 @@ import { Networks } from './pages/network';
 import { Users } from './pages/system/users';
 import { Password } from './pages/system/users/password';
 import EditNetwork from './pages/network/edit/network';
+import Features from './pages/system/features';
 export function getRouter() {
   return createBrowserRouter([
     { path: '/', element: <Dashboard />, errorElement: <Error /> },
@@ -20,6 +21,7 @@ export function getRouter() {
     { path: '/storage', element: <Storage /> },
     { path: '/system/terminal', element: <Terminal /> },
     { path: '/system/update', element: <Update /> },
+    { path: '/system/features', element: <Features /> },
     { path: '/system/users', element: <Users /> },
     { path: '/vm', element: <Vm /> },
     { path: '/vm/show/:id', element: <ShowVm /> },

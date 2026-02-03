@@ -66,21 +66,12 @@ export default function Dashboard() {
       {virshAvailable === false && (
         <Alert variant="destructive" className="mb-12">
           <AlertCircleIcon className="pr-2" />
-          <Button
-            className="float-right mb-8 ml-4"
-            onClick={async () => {
-              setVirshAvailable(null);
-              try {
-                await client.system.installFeature.mutate({
-                  feature: 'libvirt',
-                });
-              } catch {}
-              await checkVirshAvailability();
-            }}
-          >
-            <PackageCheckIcon className="mr-2 h-6 w-6" />
-            Set Up
-          </Button>
+          <a href="/system/features#libvirt:install">
+            <Button className="float-right mb-8 ml-4">
+              <PackageCheckIcon className="mr-2 h-6 w-6" />
+              Set Up
+            </Button>
+          </a>
           <AlertTitle>libvirt not installed!</AlertTitle>
           <AlertDescription>
             Hyparvisor requires libvirt for many things like managing virtual

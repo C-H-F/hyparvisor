@@ -57,7 +57,7 @@ export default function Update() {
                 variant="ghost"
                 onClick={startUpdate}
               >
-                <MonitorDownIcon className="mr-3 h-8 w-8" />
+                <MonitorDownIcon className="mr-3 h-6 w-6" />
                 <span>Start update</span>
               </Button>
               <h2 className="mb-4 text-2xl">Updates</h2>
