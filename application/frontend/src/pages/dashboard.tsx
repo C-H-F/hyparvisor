@@ -26,7 +26,7 @@ export default function Dashboard() {
   const [totalMemoryUsage, setTotalMemoryUsage] = useState(0);
   const [maxMemory, setMaxMemory] = useState(1);
   const [cpuHistory, setCpuHistory] = useState([
-    [new Date().toISOString(), 0, 0],
+    ['1970-01-01T00:00:00.0', 0, 0],
   ]);
   useInterval(
     async (_) => {
