@@ -20,6 +20,7 @@ import {
 } from '@/components/shadcn/ui/alert';
 import { Button } from '@/components/shadcn/ui/button';
 
+const cpuHistoryLength = 60;
 export default function Dashboard() {
   const [virshAvailable, setVirshAvailable] = useState<boolean | null>(null);
   const [totalCpuUsage, setTotalCpuUsage] = useState(0);
@@ -52,7 +53,8 @@ export default function Dashboard() {
             x.usage,
           ]),
         ];
-        while (result.length > 60) result.shift();
+        if (historyEmpty && result.length < cpuHistoryLength) result.shift();
+        while (result.length > cpuHistoryLength) result.shift();
         return result;
       });
     },
