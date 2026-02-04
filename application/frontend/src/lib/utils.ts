@@ -65,11 +65,16 @@ export function singularPlural(
       ? singular(count)
       : singular
     : typeof plural === 'function'
-      ? plural(count)
-      : plural;
+    ? plural(count)
+    : plural;
 }
 
 export function floor(num: number, precision: number) {
   const factor = 10 ** precision;
   return Math.floor(num * factor) / factor;
+}
+
+export function unprefix(str: string, prefix: string) {
+  if (!str.startsWith(prefix)) return str;
+  return str.substring(prefix.length);
 }

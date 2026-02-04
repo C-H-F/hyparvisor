@@ -1,7 +1,7 @@
 pkgname=hyparvisor-feature-qemu-base
 pkgver=0.0.1
 pkgrel=1
-pkgdesc="Installs qemu-base for Hyparvisor"
+pkgdesc="Preferred Hyparvisor hypervisor - Required to run virtual machines."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')

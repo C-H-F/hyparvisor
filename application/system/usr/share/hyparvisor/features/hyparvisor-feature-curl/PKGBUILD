@@ -1,7 +1,7 @@
 pkgname=hyparvisor-feature-curl
 pkgver=0.0.1
 pkgrel=1
-pkgdesc="Installs curl for Hyparvisor"
+pkgdesc="Allows hyparvisor to download files from web ressources."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')

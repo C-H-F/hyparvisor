@@ -71,3 +71,7 @@ export async function isFile(path: string) {
 export async function isCommandAvailable(command: string) {
   return Bun.which(command) !== null;
 }
+
+export function escapeRegexString(str: string) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

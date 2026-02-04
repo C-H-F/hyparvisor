@@ -1,0 +1,13 @@
+pkgname=hyparvisor-feature-vm-full
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Bundle for running virtual machines in Hyparvisor."
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+options=('!strip')
+depends=(
+  "hyparvisor"
+  "hyparvisor-feature-libvirt"
+  "hyparvisor-feature-qemu-base"
+)

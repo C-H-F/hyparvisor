@@ -1,7 +1,7 @@
 pkgname=hyparvisor-feature-openvswitch
 pkgver=0.0.1
 pkgrel=1
-pkgdesc="Installs openvswitch for Hyparvisor"
+pkgdesc="Used to manage virtual networks in hyparvisor."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')

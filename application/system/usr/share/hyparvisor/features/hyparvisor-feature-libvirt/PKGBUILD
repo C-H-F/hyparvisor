@@ -1,7 +1,7 @@
 pkgname=hyparvisor-feature-libvirt
 pkgver=0.0.1
 pkgrel=1
-pkgdesc="Installs libvirt for Hyparvisor"
+pkgdesc="Core package for virutal machine management in hyparvisor."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')

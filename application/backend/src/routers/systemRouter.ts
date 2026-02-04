@@ -4,7 +4,7 @@ import { exec, execSync } from 'child_process';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { promisify } from 'util';
 import { TRPCError } from '@trpc/server';
-import { isCommandAvailable } from '../utils.js';
+import { escapeRegexString, isCommandAvailable } from '../utils.js';
 import fs from 'fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -73,6 +73,13 @@ const zNetworkInterface = z.object({
   address: z.string().optional(),
   broadcast: z.string().optional(),
   _raw: z.unknown().optional(),
+});
+
+const zFeature = z.object({
+  pkgname: z.string(),
+  pkgdesc: z.string(),
+  depends: z.string().array(),
+  installed: z.boolean(),
 });
 
 async function getUpdatesImpl() {
@@ -538,9 +545,7 @@ export const systemRouter = trpc.router({
         method: 'POST',
         path: '/system/installFeature',
         tags: ['system'],
-        summary:
-          'Checks if one or more commands are available. Only commands' +
-          ' used by the system are allowed. (virsh)',
+        summary: 'Installs a hyparvisor feature.',
       },
     })
     .input(
@@ -630,4 +635,67 @@ export const systemRouter = trpc.router({
       }
     }),
   //#endregion installFeature
+  //#region getFeatures
+  getFeatures: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/getFeatures',
+        tags: ['system'],
+        summary: 'Checks the system for available features.',
+      },
+    })
+    .input(z.void())
+    .output(zFeature.array())
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+
+      const featureRootPath = `/usr/share/${pkgname}/features`;
+      const dirs = await fs.readdir(featureRootPath);
+      const result = [] as z.infer<typeof zFeature>[];
+      for (const dir of dirs) {
+        const featurePath = path.join(featureRootPath, dir);
+
+        const pkgbuild = await fs.readFile(
+          path.join(featurePath, 'PKGBUILD'),
+          'utf-8'
+        );
+
+        const pkgname =
+          regexAt(pkgbuild, /^\s*pkgname\s*=\s*([^\n]+)$/m)?.trim() ?? '';
+        const pkgdesc = JSON.parse(
+          regexAt(pkgbuild, /^\s*pkgdesc\s*=\s*([^\n]+)$/m)?.trim() ?? '""'
+        );
+        const depends = (
+          regexAt(pkgbuild, /^\s*depends\s*=\s*\(([^)]+)\)/m) ?? ''
+        )
+          .split('\n')
+          .map((x) => x.trim())
+          .filter((x) => x != '')
+          .map((x) => JSON.parse(x));
+
+        const installed = await isPackageInstalled(pkgname);
+        result.push({ pkgname, pkgdesc, depends, installed });
+      }
+      return result;
+    }),
+  //#endregion getFeatures
 });
+
+function regexAt(str: string, r: RegExp, index: number = 1) {
+  const match = str.match(r);
+  if (!match) return null;
+  return match.at(index) ?? null;
+}
+
+async function isPackageInstalled(packageName: string) {
+  try {
+    const dbPath = '/var/lib/pacman/local';
+    const entries = await fs.readdir(dbPath);
+    // check for ${name}-${version}-${release}
+    const regex = new RegExp(`^${escapeRegexString(packageName)}-[^-]+-[^-]+$`);
+    return entries.some((entry) => regex.test(entry));
+  } catch (error) {
+    return false;
+  }
+}
