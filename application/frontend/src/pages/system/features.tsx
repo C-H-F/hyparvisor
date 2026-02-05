@@ -6,6 +6,7 @@ import {
 } from '@/components/shadcn/ui/alert';
 import { Button } from '@/components/shadcn/ui/button';
 import { Checkbox } from '@/components/shadcn/ui/checkbox';
+import { Skeleton } from '@/components/shadcn/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -16,9 +17,16 @@ import {
   TableRow,
 } from '@/components/shadcn/ui/table';
 import { useAsyncEffect } from '@/lib/react-utils';
+import { cn } from '@/lib/shadcn-utils';
 import { unprefix } from '@/lib/utils';
 import { client } from '@/trpc-client';
-import { BoxesIcon, PackageCheckIcon, TriangleAlertIcon } from 'lucide-react';
+import {
+  BoxesIcon,
+  CheckIcon,
+  PackageCheckIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+} from 'lucide-react';
 import { Fragment, useState } from 'react';
 
 type Feature = Awaited<ReturnType<typeof client.system.getFeatures.query>>[0];
@@ -29,15 +37,7 @@ export default function Features() {
   const [features, setFeatures] = useState([] as Feature[]);
   const [checked, setChecked] = useState([] as string[]);
   useAsyncEffect(async () => {
-    setLoadingFeatures(true);
-    try {
-      const updates = await client.system.getUpdates.query();
-      setUpdatesAvailable(updates.packages.length > 0);
-    } catch {}
-    const features = await client.system.getFeatures.query();
-    setFeatures(features);
-    setChecked(features.filter((f) => f.installed).map((f) => f.pkgname));
-    setLoadingFeatures(false);
+    await loadFeatures();
   }, []);
 
   return (
@@ -71,30 +71,66 @@ export default function Features() {
           </Alert>
         )}
 
-        {loadingFeatures ? (
-          <div>Loading features...</div>
-        ) : features.length > 0 ? (
+        {features.length > 0 || loadingFeatures ? (
           <>
             <h2 className="mb-4 text-2xl">Features</h2>
             <div className="">
               <Table>
                 <TableCaption>
-                  {0} features selected to be installed, {0} features selected
-                  to be removed.
+                  {loadingFeatures
+                    ? 'Loading features, please wait...'
+                    : `${
+                        getFeatureChanges().add.length
+                      } features selected to be installed, ${
+                        getFeatureChanges().remove.length
+                      } features selected
+                  to be removed.`}
                 </TableCaption>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Feature</TableHead>
+                    <TableHead className="w-64">Feature</TableHead>
                     <TableHead>Description {/* pkgdesc */}</TableHead>
-
-                    <TableHead className="w-36">Action</TableHead>
+                    <TableHead className="w-28">Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {features.map((feature) => makeTableRow(feature))}
+                  {loadingFeatures
+                    ? Array.from(
+                        Array(countFeatureLength(features) || 8).keys()
+                      ).map((i) => (
+                        <TableRow key={i}>
+                          <TableCell className="flex">
+                            <Skeleton className="h-5 w-32" />
+                          </TableCell>
+                          <TableCell>
+                            <Skeleton
+                              className="h-5"
+                              style={{
+                                width:
+                                  30 + Math.floor(Math.random() * 30) + 'ch',
+                              }}
+                            />
+                          </TableCell>
+                          <TableCell></TableCell>
+                        </TableRow>
+                      ))
+                    : features.map((feature) => makeTableRow(feature))}
                 </TableBody>
               </Table>
-              <Button className="float-right mt-4">Apply Changes</Button>
+
+              <Button className="float-left mt-4" onClick={loadFeatures}>
+                <RefreshCwIcon className="mr-3" /> <span>Refresh features</span>
+              </Button>
+              <Button
+                className="float-right mt-4"
+                variant={
+                  getFeatureChanges().remove.length > 0
+                    ? 'destructive'
+                    : 'default'
+                }
+              >
+                <CheckIcon className="mr-3" /> <span>Apply Changes</span>
+              </Button>
             </div>
           </>
         ) : (
@@ -109,7 +145,16 @@ export default function Features() {
       </div>
     </StandardLayout>
   );
-
+  function countFeatureLength(currentFeatures: Feature[]) {
+    let result = currentFeatures.length;
+    for (const currentFeature of currentFeatures) {
+      const subfeatures = currentFeature.depends
+        .map((x) => features.find((f) => f.pkgname == x)!)
+        .filter((x) => x);
+      result += countFeatureLength(subfeatures);
+    }
+    return result;
+  }
   function makeTableRow(feature: Feature, prefix = '', depth = 0) {
     return (
       <Fragment key={prefix + feature.pkgname}>
@@ -121,14 +166,34 @@ export default function Features() {
               checked={checked.indexOf(feature.pkgname) >= 0}
               onCheckedChange={(c) => {
                 const set = new Set(checked);
-                if (c) set.add(feature.pkgname);
-                else set.delete(feature.pkgname);
+                const subfeatures = feature.depends.filter((x) =>
+                  features.some((f) => f.pkgname == x)
+                );
+                if (c) {
+                  set.add(feature.pkgname);
+                  subfeatures.forEach((x) => set.add(x));
+                } else {
+                  set.delete(feature.pkgname);
+                  subfeatures.forEach((x) => set.delete(x));
+                  const rmFeature = (pkgname: string) => {
+                    const toRemove = features
+                      .filter((f) => f.depends.indexOf(pkgname) >= 0)
+                      .map((f) => f.pkgname);
+                    for (const f of toRemove) {
+                      set.delete(f);
+                      rmFeature(f);
+                    }
+                  };
+                  rmFeature(feature.pkgname);
+                }
+
                 setChecked([...set]);
               }}
             />
             <span>{unprefix(feature.pkgname, 'hyparvisor-feature-')}</span>
           </TableCell>
           <TableCell>{feature.pkgdesc}</TableCell>
+          <TableCell>{feature.installed && 'Installed'}</TableCell>
         </TableRow>
 
         {feature.depends
@@ -140,5 +205,31 @@ export default function Features() {
           )}
       </Fragment>
     );
+  }
+  async function loadFeatures() {
+    setLoadingFeatures(true);
+    try {
+      const updates = await client.system.getUpdates.query();
+      setUpdatesAvailable(updates.packages.length > 0);
+    } catch {}
+    const features = await client.system.getFeatures.query();
+    setFeatures(features);
+    setChecked(features.filter((f) => f.installed).map((f) => f.pkgname));
+    setLoadingFeatures(false);
+  }
+  function getFeatureChanges() {
+    const remove = new Set([
+      ...features.filter((f) => f.installed).map((f) => f.pkgname),
+    ]);
+    for (const pkgname of checked) {
+      remove.delete(pkgname);
+    }
+    const add = new Set([
+      ...features
+        .filter((f) => !f.installed && checked.indexOf(f.pkgname) >= 0)
+        .map((f) => f.pkgname),
+    ]);
+
+    return { add: [...add], remove: [...remove] };
   }
 }
