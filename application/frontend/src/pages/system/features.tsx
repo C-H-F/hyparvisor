@@ -190,27 +190,24 @@ export default function Features() {
               checked={checked.indexOf(feature.pkgname) >= 0}
               onCheckedChange={(c) => {
                 const set = new Set(checked);
-                const subfeatures = feature.depends.filter((x) =>
-                  features.some((f) => f.pkgname == x)
-                );
                 if (c) {
-                  set.add(feature.pkgname);
-                  subfeatures.forEach((x) => set.add(x));
-                } else {
-                  set.delete(feature.pkgname);
-                  subfeatures.forEach((x) => set.delete(x));
-                  const rmFeature = (pkgname: string) => {
-                    const toRemove = features
-                      .filter((f) => f.depends.indexOf(pkgname) >= 0)
-                      .map((f) => f.pkgname);
-                    for (const f of toRemove) {
-                      set.delete(f);
-                      rmFeature(f);
-                    }
+                  const addFeature = (pkgname: string) => {
+                    const feature = getFeature(pkgname);
+                    if (!feature) return;
+                    const subFeatures = getSubFeatures(feature);
+                    set.add(pkgname);
+                    subFeatures.forEach(addFeature);
                   };
-                  rmFeature(feature.pkgname);
+                  addFeature(feature.pkgname);
+                } else {
+                  const removeFeature = (pkgname: string) => {
+                    const feature = getFeature(pkgname);
+                    if (!feature) return;
+                    set.delete(feature.pkgname);
+                    feature.depends.forEach(removeFeature);
+                  };
+                  removeFeature(feature.pkgname);
                 }
-
                 setChecked([...set]);
               }}
             />
@@ -254,6 +251,22 @@ export default function Features() {
         .map((f) => f.pkgname),
     ]);
 
+    const removeSubs = (pkgname: string, remove: boolean) => {
+      const feature = getFeature(pkgname);
+      if (!feature) return;
+      if (remove) add.delete(pkgname);
+      feature.depends.forEach((x) => removeSubs(x, true));
+    };
+    [...add].forEach((x) => removeSubs(x, false));
+
     return { add: [...add], remove: [...remove] };
+  }
+  function getFeature(pkgname: string) {
+    const res = features.filter((x) => x.pkgname === pkgname);
+    if (res.length <= 0) return null;
+    return res[0];
+  }
+  function getSubFeatures(feature: Feature) {
+    return feature.depends.filter((x) => features.some((f) => f.pkgname == x));
   }
 }

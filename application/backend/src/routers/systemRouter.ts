@@ -4,13 +4,17 @@ import { exec, execSync } from 'child_process';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { promisify } from 'util';
 import { TRPCError } from '@trpc/server';
-import { escapeRegexString, isCommandAvailable } from '../utils.js';
+import { isCommandAvailable } from '../utils.js';
 import fs from 'fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { pkgname } from '../common.js';
 import { getCpuUsage } from '../cpuMonitor.js';
-import { installUserPackage, removePackage } from '../packageManager.js';
+import {
+  installPackage,
+  isPackageInstalled,
+  removePackage,
+} from '../packageManager.js';
 import { getLiveResponse, makeLiveResponse } from '../liveResponse.js';
 const execAsync = promisify(exec);
 
@@ -614,26 +618,7 @@ export const systemRouter = trpc.router({
       for (const dir of dirs) {
         const featurePath = path.join(featureRootPath, dir);
 
-        const pkgbuild = await fs.readFile(
-          path.join(featurePath, 'PKGBUILD'),
-          'utf-8'
-        );
-
-        const pkgname =
-          regexAt(pkgbuild, /^\s*pkgname\s*=\s*([^\n]+)$/m)?.trim() ?? '';
-        const pkgdesc = JSON.parse(
-          regexAt(pkgbuild, /^\s*pkgdesc\s*=\s*([^\n]+)$/m)?.trim() ?? '""'
-        );
-        const depends = (
-          regexAt(pkgbuild, /^\s*depends\s*=\s*\(([^)]+)\)/m) ?? ''
-        )
-          .split('\n')
-          .map((x) => x.trim())
-          .filter((x) => x != '')
-          .map((x) => JSON.parse(x));
-
-        const installed = await isPackageInstalled(pkgname);
-        result.push({ pkgname, pkgdesc, depends, installed });
+        result.push(await readPkgbuild(path.join(featurePath, 'PKGBUILD')));
       }
       return result;
     }),
@@ -663,27 +648,18 @@ function regexAt(str: string, r: RegExp, index: number = 1) {
   return match.at(index) ?? null;
 }
 
-async function isPackageInstalled(packageName: string) {
-  try {
-    const dbPath = '/var/lib/pacman/local';
-    const entries = await fs.readdir(dbPath);
-    // check for ${name}-${version}-${release}
-    const regex = new RegExp(`^${escapeRegexString(packageName)}-[^-]+-[^-]+$`);
-    return entries.some((entry) => regex.test(entry));
-  } catch (error) {
-    return false;
-  }
-}
-
-async function installFeature(
+const FEATURE_PREFIX = `${pkgname}-feature-`;
+async function makeFeaturePackage(
   featureName: string,
+  destinationDir: string,
   onData?: (chunk: string) => void
 ) {
   const featureBaseName = path.basename(featureName);
-  if (!featureBaseName.startsWith('hyparvisor-feature-'))
-    throw new Error('Feature has to start with "hyparviwor-feature-"');
+  if (!featureBaseName.startsWith(FEATURE_PREFIX))
+    throw new Error(`Feature has to start with "${FEATURE_PREFIX}"`);
   const featureDir = `/usr/share/${pkgname}/features`;
-  const pkgbuildSrc = `${featureDir}/${featureBaseName}/PKGBUILD`;
+  const featureSourceDir = `${featureDir}/${featureBaseName}`;
+  const pkgbuildSrc = path.join(featureSourceDir, 'PKGBUILD');
 
   // Security check
   try {
@@ -699,10 +675,8 @@ async function installFeature(
   }
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hyparvisor-build-'));
-  const pkgbuildDst = path.join(tempDir, 'PKGBUILD');
-
   try {
-    await fs.copyFile(pkgbuildSrc, pkgbuildDst);
+    await fs.cp(featureSourceDir, tempDir, { recursive: true });
 
     const buildProc = Bun.spawn(['makepkg', '-scr', '--noconfirm'], {
       cwd: tempDir,
@@ -712,6 +686,7 @@ async function installFeature(
         PKGDEST: tempDir,
       },
     });
+    onData?.(`\nmakepkg ${featureName}\n`); // TODO. forward output instead
     await buildProc.exited;
 
     if (buildProc.exitCode !== 0) {
@@ -720,27 +695,74 @@ async function installFeature(
     }
 
     const files = await fs.readdir(tempDir);
-    const pkgFile = files.find((f) => f.endsWith('.pkg.tar.zst'));
+    const pkgFiles = files.filter((f) => f.endsWith('.pkg.tar.zst'));
 
-    if (!pkgFile) {
-      throw new Error('Build successful, but no package file found!');
-    }
-    await installUserPackage(pkgFile, { cwd: tempDir }, onData);
-
-    if (
-      featureName === 'libvirt' ||
-      featureName === 'hyparivosr-feature-libvirt'
-    ) {
-      // Start and enable libvirtd
-      const startProc = Bun.spawn(
-        ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
-        {}
+    for (const pkgFile of pkgFiles)
+      await fs.rename(
+        path.join(tempDir, pkgFile),
+        path.join(destinationDir, pkgFile)
       );
-      await startProc.exited;
-    }
+
+    return pkgFiles;
   } catch (err) {
     throw err;
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function readPkgbuild(path: string) {
+  const pkgbuild = await fs.readFile(path, 'utf-8');
+
+  const pkgname =
+    regexAt(pkgbuild, /^\s*pkgname\s*=\s*([^\n]+)$/m)?.trim() ?? '';
+  const pkgdesc = JSON.parse(
+    regexAt(pkgbuild, /^\s*pkgdesc\s*=\s*([^\n]+)$/m)?.trim() ?? '""'
+  );
+  const depends = (regexAt(pkgbuild, /^\s*depends\s*=\s*\(([^)]+)\)/m) ?? '')
+    .split('\n')
+    .map((x) => x.trim())
+    .filter((x) => x != '')
+    .map((x) => JSON.parse(x));
+
+  const installed = await isPackageInstalled(pkgname);
+  return { pkgname, pkgdesc, depends, installed };
+}
+
+async function makeFeaturePackageWithDependencies(
+  featureName: string,
+  destinationDir: string,
+  onData?: (chunk: string) => void
+) {
+  makeFeaturePackage(featureName, destinationDir, onData);
+  const pkg = await readPkgbuild(featureName);
+  for (const dep of pkg.depends.filter((x) => x.startsWith(FEATURE_PREFIX))) {
+    await makeFeaturePackageWithDependencies(dep, destinationDir, onData);
+  }
+}
+
+async function installFeature(
+  featureName: string,
+  onData?: (chunk: string) => void
+) {
+
+  await makeFeaturePackageWithDependencies(
+    featureName,
+    `/var/lib/hyparvisor/repo`,
+    onData
+  );
+
+  await installPackage(featureName, {}, onData);
+
+  if (
+    featureName === 'libvirt' ||
+    featureName === 'hyparivosr-feature-libvirt'
+  ) {
+    // Start and enable libvirtd
+    const startProc = Bun.spawn(
+      ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
+      {}
+    );
+    await startProc.exited;
   }
 }

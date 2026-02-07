@@ -1,0 +1,55 @@
+PACMAN_CONF="/etc/pacman.conf"
+SECTION_LINE="[hyparvisor-local]"
+INCLUDE_LINE="Include = /etc/pacman.d/hyparvisor-repo.conf"
+
+is_systemd_running() {
+    [ -d /run/systemd/system ]
+}
+
+post_install() {
+  # Introduce repository [hyparvisor-local] to pacman.
+  # This is not the Arch way but we need a clean and user friendly solution
+  # for installing features through the webinterface.
+  if ! grep -Fq "$SECTION_LINE" "$PACMAN_CONF"; then
+    echo "" >> "$PACMAN_CONF"
+    echo "$SECTION_LINE" >> "$PACMAN_CONF"
+    echo "$INCLUDE_LINE" >> "$PACMAN_CONF"
+
+    echo "NOTE: Hyparvisor has added a local repository entry to /etc/pacman.conf"
+    echo "      to enable feature management via the web interface."
+    echo "      It will automatically be removed after uninstalling this pacakge"
+  fi
+}
+
+post_upgrade() {
+  post_install
+  if is_systemd_running; then
+      systemctl try-restart hyparvisor
+  fi
+}
+
+pre_remove() {
+  if is_systemd_running; then
+      systemctl stop hyparvisor
+      systemctl disable hyparvisor
+  fi
+}
+
+post_remove() {
+  # Cleanup /var/lib/hyparvisor/repo
+  if [ -d "/var/lib/hyparvisor/repo" ]; then
+    rm -rf /var/lib/hyparvisor/repo
+    echo "   - Removed local package repository cache."
+  fi
+
+
+  # Cleanup /etc/pacman.conf. Remove previously installed lines.
+  if grep -Fq "$INCLUDE_LINE" "$PACMAN_CONF"; then
+    sed -i "\#$INCLUDE_LINE#d" "$PACMAN_CONF"
+  fi
+  if grep -Fq "$SECTION_LINE" "$PACMAN_CONF"; then
+    # Escape braces. (e.g. \[hyparvisor-local\])
+    SAFE_PATTERN=$(echo "$SECTION_LINE" | sed 's/\[/\\\[/g; s/\]/\\\]/g')
+    sed -i "/^$SAFE_PATTERN$/d" "$PACMAN_CONF"
+  fi
+}

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { escapeRegexString } from './utils.js';
 
 const PACMAN_LOCK_FILE = '/var/lib/pacman/db.lck';
 async function isLocked() {
@@ -84,4 +85,16 @@ export async function removePackage(
   onData?: (text: string) => void
 ) {
   await runPacmanWithRetry(['-Rns', packageName], options, onData);
+}
+
+export async function isPackageInstalled(packageName: string) {
+  try {
+    const dbPath = '/var/lib/pacman/local';
+    const entries = await fs.readdir(dbPath);
+    // check for ${name}-${version}-${release}
+    const regex = new RegExp(`^${escapeRegexString(packageName)}-[^-]+-[^-]+$`);
+    return entries.some((entry) => regex.test(entry));
+  } catch (error) {
+    return false;
+  }
 }

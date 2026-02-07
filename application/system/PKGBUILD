@@ -9,6 +9,7 @@ license=('AGPL3')
 provides=('hyparvisor')
 conflicts=('hyparvisor')
 options=('!strip')
+install=hyparvisor.install
 depends=(
   # # v0.0.0
   # "qemu-base"
@@ -118,4 +119,6 @@ package() {
 
   install -Dm644 "../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 
+  # /etc/pacman.d/
+  install -Dm644 "system/etc/pacman.d/hyparvisor-repo.conf" "$pkgdir/etc/pacman.d/hyparvisor-repo.conf"
 }
