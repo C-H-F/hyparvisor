@@ -1,0 +1,14 @@
+pkgname=hyparvisor-feature-recommended
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Installs all recommended features for hyparvisor as dependencies with a single package"
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+options=('!strip')
+depends=(
+  "hyparvisor"
+  "hyparvisor-feature-curl"
+  "hyparvisor-feature-openvswitch"
+  "hyparvisor-feature-vm-full"
+)

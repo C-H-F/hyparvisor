@@ -17,7 +17,6 @@ import {
   TableRow,
 } from '@/components/shadcn/ui/table';
 import { useAsyncEffect } from '@/lib/react-utils';
-import { cn } from '@/lib/shadcn-utils';
 import { unprefix } from '@/lib/utils';
 import { client } from '@/trpc-client';
 import {
@@ -36,6 +35,8 @@ export default function Features() {
   const [updatesAvailable, setUpdatesAvailable] = useState(false);
   const [features, setFeatures] = useState([] as Feature[]);
   const [checked, setChecked] = useState([] as string[]);
+  const [liveResponse, setLiveResponse] = useState('');
+  const [busy, setBusy] = useState(false);
   useAsyncEffect(async () => {
     await loadFeatures();
   }, []);
@@ -128,6 +129,25 @@ export default function Features() {
                     ? 'destructive'
                     : 'default'
                 }
+                onClick={async () => {
+                  setBusy(true);
+                  const liveResponseId =
+                    await client.system.changeFeatures.mutate(
+                      getFeatureChanges()
+                    );
+                  const interval = setInterval(async () => {
+                    const res = await client.system.getLiveResponse.query({
+                      id: liveResponseId,
+                    });
+                    setLiveResponse(res.response);
+                    if (res.done) {
+                      await loadFeatures();
+                      clearInterval(interval);
+                      setBusy(false);
+                    }
+                  }, 2000);
+                }}
+                disabled={busy}
               >
                 <CheckIcon className="mr-3" /> <span>Apply Changes</span>
               </Button>
@@ -141,6 +161,10 @@ export default function Features() {
             </p>
             <p className="opacity-25">Check your Hyparvisor istallation!</p>
           </div>
+        )}
+        <div className="clear-both"></div>
+        {liveResponse && (
+          <pre className="my-8 w-full bg-secondary p-4">{liveResponse}</pre>
         )}
       </div>
     </StandardLayout>

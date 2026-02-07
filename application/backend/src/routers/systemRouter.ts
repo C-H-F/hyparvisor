@@ -10,6 +10,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { pkgname } from '../common.js';
 import { getCpuUsage } from '../cpuMonitor.js';
+import { installUserPackage, removePackage } from '../packageManager.js';
+import { getLiveResponse, makeLiveResponse } from '../liveResponse.js';
 const execAsync = promisify(exec);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
@@ -538,101 +540,57 @@ export const systemRouter = trpc.router({
     }),
   //#endregion isCommandAvailable
 
-  //#region installFeature
-  installFeature: trpc.procedure
+  //#region changeFeatures
+  changeFeatures: trpc.procedure
     .meta({
       openapi: {
         method: 'POST',
-        path: '/system/installFeature',
+        path: '/system/changeFeatures',
         tags: ['system'],
-        summary: 'Installs a hyparvisor feature.',
+        summary: 'Installs or removes hyparvisor features.',
       },
     })
     .input(
       z.object({
-        feature: z
+        add: z
           .string()
           .min(1)
           .max(50)
-          .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Invalid feature name format'),
+          .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Invalid feature name format')
+          .array(),
+        remove: z
+          .string()
+          .min(1)
+          .max(50)
+          .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Invalid feature name format')
+          .array(),
       })
     )
-    .output(z.void())
+    .output(z.string())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
+      const liveResponse = makeLiveResponse();
 
-      const featureDir = `/usr/share/${pkgname}/features`;
-      const pkgbuildSrc = `${featureDir}/hyparvisor-feature-${path.basename(
-        input.feature
-      )}/PKGBUILD`;
-
-      // Security check
-      try {
-        const realPath = await fs.realpath(pkgbuildSrc);
-        if (!realPath.startsWith(featureDir)) {
-          throw new Error('Security violation: Path traversal detected!');
-        }
-      } catch (e) {
-        // Wenn realpath fehlschlägt (Datei nicht da), ist das auch ein valider Fehler
-        throw new Error(`Feature '${input.feature}' not found or invalid.`);
-      }
-
-      const tempDir = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'hyparvisor-build-')
-      );
-      const pkgbuildDst = path.join(tempDir, 'PKGBUILD');
-
-      try {
-        await fs.copyFile(pkgbuildSrc, pkgbuildDst);
-
-        const buildProc = Bun.spawn(['makepkg', '-s', '--noconfirm'], {
-          cwd: tempDir,
-          env: {
-            ...process.env,
-            HOME: tempDir,
-            PKGDEST: tempDir,
-          },
-        });
-        await buildProc.exited;
-
-        if (buildProc.exitCode !== 0) {
-          const stderr = await new Response(buildProc.stderr).text();
-          throw new Error(`Build failed: ${stderr}`);
-        }
-
-        const files = await fs.readdir(tempDir);
-        const pkgFile = files.find((f) => f.endsWith('.pkg.tar.zst'));
-
-        if (!pkgFile) {
-          throw new Error('Build successful, but no package file found!');
-        }
-
-        const installProc = Bun.spawn(
-          ['sudo', 'pacman', '-U', '--noconfirm', pkgFile],
-          {
-            cwd: tempDir,
+      (async () => {
+        try {
+          for (const feature of input.remove) {
+            liveResponse.addChunk(`\n❌️ Removing feature "${feature}."\n`);
+            await removePackage(feature, {}, liveResponse.addChunk);
           }
-        );
-        await installProc.exited;
-
-        if (installProc.exitCode !== 0) {
-          const stderr = await new Response(installProc.stderr).text();
-          throw new Error(`Installation failed: ${stderr}`);
-        }
-
-        if (input.feature === 'libvirt') {
-          // Start and enable libvirtd
-          const startProc = Bun.spawn(
-            ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
-            {}
+          for (const feature of input.add) {
+            liveResponse.addChunk(`\n📦 Installing feature "${feature}"\n`);
+            await installFeature(feature, liveResponse.addChunk);
+          }
+          liveResponse.addChunk(`\n✅️ Features changed.\n`);
+        } catch (ex) {
+          liveResponse.addChunk(
+            `\n💣️ An exception occurred changing features! ${ex}\n`
           );
-          await startProc.exited;
+        } finally {
+          liveResponse.done();
         }
-      } catch (err) {
-        throw err;
-      } finally {
-        await fs.rm(tempDir, { recursive: true, force: true });
-      }
+      })();
+      return liveResponse.getId();
     }),
   //#endregion installFeature
   //#region getFeatures
@@ -647,7 +605,7 @@ export const systemRouter = trpc.router({
     })
     .input(z.void())
     .output(zFeature.array())
-    .query(async function ({ input, ctx }) {
+    .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
 
       const featureRootPath = `/usr/share/${pkgname}/features`;
@@ -680,6 +638,23 @@ export const systemRouter = trpc.router({
       return result;
     }),
   //#endregion getFeatures
+  //#region getLiveResponse
+  getLiveResponse: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/getLiveResponse',
+        tags: ['system'],
+        summary: 'Returns the content of a live response',
+      },
+    })
+    .input(z.object({ id: z.string() }))
+    .output(z.object({ response: z.string(), done: z.boolean() }))
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getLiveResponse(input.id);
+    }),
+  //#endregion getLiveResponse
 });
 
 function regexAt(str: string, r: RegExp, index: number = 1) {
@@ -697,5 +672,75 @@ async function isPackageInstalled(packageName: string) {
     return entries.some((entry) => regex.test(entry));
   } catch (error) {
     return false;
+  }
+}
+
+async function installFeature(
+  featureName: string,
+  onData?: (chunk: string) => void
+) {
+  const featureBaseName = path.basename(featureName);
+  if (!featureBaseName.startsWith('hyparvisor-feature-'))
+    throw new Error('Feature has to start with "hyparviwor-feature-"');
+  const featureDir = `/usr/share/${pkgname}/features`;
+  const pkgbuildSrc = `${featureDir}/${featureBaseName}/PKGBUILD`;
+
+  // Security check
+  try {
+    const realPath = await fs.realpath(pkgbuildSrc);
+    if (!realPath.startsWith(featureDir)) {
+      throw new Error('Security violation: Path traversal detected!');
+    }
+  } catch (e) {
+    console.error(
+      `Feature '${featureName}'@'${pkgbuildSrc}' not found or invalid. ${e}`
+    );
+    throw new Error(`Feature '${featureName}' not found or invalid.`);
+  }
+
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hyparvisor-build-'));
+  const pkgbuildDst = path.join(tempDir, 'PKGBUILD');
+
+  try {
+    await fs.copyFile(pkgbuildSrc, pkgbuildDst);
+
+    const buildProc = Bun.spawn(['makepkg', '-scr', '--noconfirm'], {
+      cwd: tempDir,
+      env: {
+        ...process.env,
+        HOME: tempDir,
+        PKGDEST: tempDir,
+      },
+    });
+    await buildProc.exited;
+
+    if (buildProc.exitCode !== 0) {
+      const stderr = await new Response(buildProc.stderr).text();
+      throw new Error(`Build failed: ${stderr}`);
+    }
+
+    const files = await fs.readdir(tempDir);
+    const pkgFile = files.find((f) => f.endsWith('.pkg.tar.zst'));
+
+    if (!pkgFile) {
+      throw new Error('Build successful, but no package file found!');
+    }
+    await installUserPackage(pkgFile, { cwd: tempDir }, onData);
+
+    if (
+      featureName === 'libvirt' ||
+      featureName === 'hyparivosr-feature-libvirt'
+    ) {
+      // Start and enable libvirtd
+      const startProc = Bun.spawn(
+        ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
+        {}
+      );
+      await startProc.exited;
+    }
+  } catch (err) {
+    throw err;
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
   }
 }
