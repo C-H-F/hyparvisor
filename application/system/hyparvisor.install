@@ -3,9 +3,7 @@ is_systemd_running() {
   [ -d /run/systemd/system ]
 }
 
-
 post_upgrade() {
-  post_install
   if is_systemd_running; then
       systemctl try-restart hyparvisor
   fi

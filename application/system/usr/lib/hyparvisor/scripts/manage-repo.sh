@@ -1,19 +1,15 @@
 #!/bin/bash
-# /usr/lib/hyparvisor/scripts/manage-repo.sh
-# (Ich habe es umbenannt, da es jetzt mehr als nur "ensure" macht)
 
-# --- SINGLE SOURCE OF TRUTH ---
 PACMAN_CONF="/etc/pacman.conf"
 REPO_CONF="/etc/pacman.d/hyparvisor-repo.conf"
 SECTION_LINE="[hyparvisor-local]"
 INCLUDE_LINE="Include = $REPO_CONF"
-# ------------------------------
+REPO_DIR="/var/lib/hyparvisor/repo"
 
 PACMAN_CONF_BACKUP="$PACMAN_CONF.bak.hyparvisor"
 CMD="$1"
 
 add_repo() {
-  # Idempotenz-Check
   if grep -Fq "$SECTION_LINE" "$PACMAN_CONF"; then
     exit 0
   fi
@@ -27,8 +23,12 @@ add_repo() {
     echo "$INCLUDE_LINE" >> "$PACMAN_CONF"
   fi
 
-  # Sync
-  pacman -Sy
+  if [ ! -f "$REPO_DIR/hyparvisor-local.db" ]; then
+      repo-add "$REPO_DIR/hyparvisor-local.db.tar.gz"
+  fi
+  if [ -d "$REPO_DIR" ]; then
+    chown -R hyparvisor:hyparvisor "$REPO_DIR"
+  fi
 }
 
 remove_repo() {
@@ -50,6 +50,10 @@ remove_repo() {
   # Remove backup file of PACMAN_CONF (from the installation)
   if [ -f "$PACMAN_CONF_BACKUP" ]; then
     rm -f "$PACMAN_CONF_BACKUP"
+  fi
+
+  if [ -d "$REPO_DIR" ]; then
+    rm -rf "$REPO_DIR"
   fi
 }
 

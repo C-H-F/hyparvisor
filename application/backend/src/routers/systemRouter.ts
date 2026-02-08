@@ -4,7 +4,7 @@ import { exec, execSync } from 'child_process';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { promisify } from 'util';
 import { TRPCError } from '@trpc/server';
-import { isCommandAvailable } from '../utils.js';
+import { forwardProc2Fnc, isCommandAvailable } from '../utils.js';
 import fs from 'fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -14,6 +14,7 @@ import {
   installPackage,
   isPackageInstalled,
   removePackage,
+  syncPackages,
 } from '../packageManager.js';
 import { getLiveResponse, makeLiveResponse } from '../liveResponse.js';
 const execAsync = promisify(exec);
@@ -649,6 +650,7 @@ function regexAt(str: string, r: RegExp, index: number = 1) {
 }
 
 const FEATURE_PREFIX = `${pkgname}-feature-`;
+const FEATURE_DIR = `/usr/share/${pkgname}/features`;
 async function makeFeaturePackage(
   featureName: string,
   destinationDir: string,
@@ -657,14 +659,14 @@ async function makeFeaturePackage(
   const featureBaseName = path.basename(featureName);
   if (!featureBaseName.startsWith(FEATURE_PREFIX))
     throw new Error(`Feature has to start with "${FEATURE_PREFIX}"`);
-  const featureDir = `/usr/share/${pkgname}/features`;
-  const featureSourceDir = `${featureDir}/${featureBaseName}`;
+
+  const featureSourceDir = `${FEATURE_DIR}/${featureBaseName}`;
   const pkgbuildSrc = path.join(featureSourceDir, 'PKGBUILD');
 
   // Security check
   try {
     const realPath = await fs.realpath(pkgbuildSrc);
-    if (!realPath.startsWith(featureDir)) {
+    if (!realPath.startsWith(FEATURE_DIR)) {
       throw new Error('Security violation: Path traversal detected!');
     }
   } catch (e) {
@@ -685,8 +687,11 @@ async function makeFeaturePackage(
         HOME: tempDir,
         PKGDEST: tempDir,
       },
+      stdout: 'pipe',
+      stderr: 'pipe',
     });
-    onData?.(`\nmakepkg ${featureName}\n`); // TODO. forward output instead
+    //onData?.(`\nmakepkg ${featureName}\n`); // TODO. forward output instead
+    await forwardProc2Fnc(buildProc, onData);
     await buildProc.exited;
 
     if (buildProc.exitCode !== 0) {
@@ -734,23 +739,47 @@ async function makeFeaturePackageWithDependencies(
   destinationDir: string,
   onData?: (chunk: string) => void
 ) {
-  makeFeaturePackage(featureName, destinationDir, onData);
-  const pkg = await readPkgbuild(featureName);
+  let result = [] as string[];
+  const pkgbuildSrc = `${FEATURE_DIR}/${featureName}/PKGBUILD`;
+
+  const pkg = await readPkgbuild(pkgbuildSrc);
+
   for (const dep of pkg.depends.filter((x) => x.startsWith(FEATURE_PREFIX))) {
-    await makeFeaturePackageWithDependencies(dep, destinationDir, onData);
+    result.push(
+      ...(await makeFeaturePackageWithDependencies(dep, destinationDir, onData))
+    );
   }
+  result.push(
+    ...(await makeFeaturePackage(featureName, destinationDir, onData))
+  );
+
+  return result;
 }
 
 async function installFeature(
   featureName: string,
   onData?: (chunk: string) => void
 ) {
+  // Ensure hyparvisor-local repository is available for pacman.
+  await ensureRepoConfigured();
 
-  await makeFeaturePackageWithDependencies(
+  const packages = await makeFeaturePackageWithDependencies(
     featureName,
     `/var/lib/hyparvisor/repo`,
     onData
   );
+  for (const pkg of packages) {
+    const proc = Bun.spawn(
+      ['repo-add', '/var/lib/hyparvisor/repo/hyparvisor-local.db.tar.gz', pkg],
+      {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      }
+    );
+    await forwardProc2Fnc(proc, onData);
+    await proc.exited;
+  }
+  await syncPackages({}, onData);
 
   await installPackage(featureName, {}, onData);
 
@@ -764,5 +793,21 @@ async function installFeature(
       {}
     );
     await startProc.exited;
+  }
+}
+
+export async function ensureRepoConfigured() {
+  const proc = Bun.spawn(
+    ['sudo', '/usr/lib/hyparvisor/scripts/manage-repo.sh', 'install'],
+    {
+      stdout: 'inherit', // Oder pipe für Logs
+      stderr: 'inherit',
+    }
+  );
+
+  await proc.exited;
+
+  if (proc.exitCode !== 0) {
+    throw new Error('Failed to configure pacman repository!');
   }
 }

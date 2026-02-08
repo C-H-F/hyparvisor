@@ -75,3 +75,27 @@ export async function isCommandAvailable(command: string) {
 export function escapeRegexString(str: string) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+export async function forwardProc2Fnc(
+  proc: Bun.Subprocess<'ignore', 'pipe', 'pipe'>,
+  onData?: (chunk: string) => void
+) {
+  let fullStdErr = '';
+  const decoder = new TextDecoder();
+  const readStream = async (stream: ReadableStream, isStderr = false) => {
+    const reader = stream.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value);
+      if (isStderr) fullStdErr += chunk;
+      onData?.(chunk);
+    }
+  };
+
+  await Promise.all([
+    readStream(proc.stdout, false),
+    readStream(proc.stderr, true),
+  ]);
+  return fullStdErr;
+}

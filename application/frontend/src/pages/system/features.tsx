@@ -139,7 +139,7 @@ export default function Features() {
                     const res = await client.system.getLiveResponse.query({
                       id: liveResponseId,
                     });
-                    setLiveResponse(res.response);
+                    if (res.response) setLiveResponse(res.response);
                     if (res.done) {
                       await loadFeatures();
                       clearInterval(interval);

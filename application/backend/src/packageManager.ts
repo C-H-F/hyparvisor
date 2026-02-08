@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { escapeRegexString } from './utils.js';
+import { escapeRegexString, forwardProc2Fnc } from './utils.js';
 
 const PACMAN_LOCK_FILE = '/var/lib/pacman/db.lck';
 async function isLocked() {
@@ -27,23 +27,7 @@ async function runPacmanWithRetry(
       cwd: options?.cwd,
     });
 
-    let fullStdErr = '';
-    const decoder = new TextDecoder();
-    const readStream = async (stream: ReadableStream, isStderr = false) => {
-      const reader = stream.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value);
-        if (isStderr) fullStdErr += chunk;
-        onData?.(chunk);
-      }
-    };
-
-    await Promise.all([
-      readStream(proc.stdout, false),
-      readStream(proc.stderr, true),
-    ]);
+    const fullStdErr = await forwardProc2Fnc(proc, onData);
 
     await proc.exited;
     if (proc.exitCode === 0) {
@@ -85,6 +69,13 @@ export async function removePackage(
   onData?: (text: string) => void
 ) {
   await runPacmanWithRetry(['-Rns', packageName], options, onData);
+}
+
+export async function syncPackages(
+  options: Options = {},
+  onData?: (text: string) => void
+) {
+  await runPacmanWithRetry(['-Sy'], options, onData);
 }
 
 export async function isPackageInstalled(packageName: string) {
