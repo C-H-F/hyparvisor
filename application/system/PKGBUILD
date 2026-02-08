@@ -84,6 +84,9 @@ package() {
   # /usr/bin
   install -Dm755 "_dist/hyparvisor" "$pkgdir/usr/bin/$pkgname"
   
+  # /usr/lib/hyparvisor/scripts
+  install -Dm700 "system/usr/lib/hyparvisor/scripts/manage-repo.sh" "$pkgdir/usr/lib/hyparvisor/scripts/manage-repo.sh"
+
   # /usr/share/hyparvisor/html
   install -d "$pkgdir/usr/share/$pkgname/html"
   cp -R "_dist/html_root/." "$pkgdir/usr/share/$pkgname/html/"
@@ -115,6 +118,7 @@ package() {
   install -Dm644 "system/usr/lib/tmpfiles.d/hyparvisor.conf" "$pkgdir/usr/lib/tmpfiles.d/$pkgname.conf"
 
   # /etc/sudoers.d
+  install -d -m 750 "$pkgdir/etc/sudoers.d"
   install -Dm440 "system/etc/sudoers.d/hyparvisor" "$pkgdir/etc/sudoers.d/$pkgname"
 
   install -Dm644 "../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

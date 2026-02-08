@@ -2,3 +2,4 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/pacman
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl enable --now libvirtd
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl start libvirtd
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl status libvirtd
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/manage-repo.sh
