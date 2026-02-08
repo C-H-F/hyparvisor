@@ -11,7 +11,7 @@ CMD="$1"
 
 add_repo() {
   if grep -Fq "$SECTION_LINE" "$PACMAN_CONF"; then
-    exit 0
+    exit 2
   fi
 
   # Backup
@@ -23,12 +23,6 @@ add_repo() {
     echo "$INCLUDE_LINE" >> "$PACMAN_CONF"
   fi
 
-  if [ ! -f "$REPO_DIR/hyparvisor-local.db" ]; then
-      repo-add "$REPO_DIR/hyparvisor-local.db.tar.gz"
-  fi
-  if [ -d "$REPO_DIR" ]; then
-    chown -R hyparvisor:hyparvisor "$REPO_DIR"
-  fi
 }
 
 remove_repo() {
@@ -69,3 +63,4 @@ case "$CMD" in
     exit 1
     ;;
 esac
+exit 0

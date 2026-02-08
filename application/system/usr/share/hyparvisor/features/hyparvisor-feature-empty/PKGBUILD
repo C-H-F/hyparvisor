@@ -1,0 +1,8 @@
+pkgname=hyparvisor-feature-empty
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="An empty feature without any functionality. Used to set up the repository."
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+options=('!strip')

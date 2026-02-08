@@ -702,8 +702,9 @@ async function makeFeaturePackage(
     const files = await fs.readdir(tempDir);
     const pkgFiles = files.filter((f) => f.endsWith('.pkg.tar.zst'));
 
+    // Move is not ok here since we probably work in tempfs mount
     for (const pkgFile of pkgFiles)
-      await fs.rename(
+      await fs.copyFile(
         path.join(tempDir, pkgFile),
         path.join(destinationDir, pkgFile)
       );
@@ -756,24 +757,53 @@ async function makeFeaturePackageWithDependencies(
   return result;
 }
 
+const REPO_DIR = '/var/lib/hyparvisor/repo';
 async function installFeature(
   featureName: string,
   onData?: (chunk: string) => void
 ) {
   // Ensure hyparvisor-local repository is available for pacman.
+  if (!(await Bun.file(`${REPO_DIR}/hyparvisor-local.db.tar.gz`).exists())) {
+    // Init database. Otherwise we won't be able to install stuff.
+    const pkg = (
+      await makeFeaturePackage('hyparvisor-feature-empty', REPO_DIR, onData)
+    )[0];
+    const proc = Bun.spawn(
+      [
+        'repo-add',
+        `${REPO_DIR}/hyparvisor-local.db.tar.gz`,
+        path.join(REPO_DIR, pkg),
+      ],
+      {
+        cwd: REPO_DIR,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: { TERM: 'dumb' },
+      }
+    );
+    await forwardProc2Fnc(proc, onData);
+    await proc.exited;
+  }
   await ensureRepoConfigured();
+  await syncPackages({}, onData);
 
   const packages = await makeFeaturePackageWithDependencies(
     featureName,
-    `/var/lib/hyparvisor/repo`,
+    REPO_DIR,
     onData
   );
   for (const pkg of packages) {
     const proc = Bun.spawn(
-      ['repo-add', '/var/lib/hyparvisor/repo/hyparvisor-local.db.tar.gz', pkg],
+      [
+        'repo-add',
+        `${REPO_DIR}/hyparvisor-local.db.tar.gz`,
+        path.join(REPO_DIR, pkg),
+      ],
       {
+        cwd: REPO_DIR,
         stdout: 'pipe',
         stderr: 'pipe',
+        env: { TERM: 'dumb' },
       }
     );
     await forwardProc2Fnc(proc, onData);
@@ -807,7 +837,7 @@ export async function ensureRepoConfigured() {
 
   await proc.exited;
 
-  if (proc.exitCode !== 0) {
-    throw new Error('Failed to configure pacman repository!');
-  }
+  if (proc.exitCode === 0) return true;
+  if (proc.exitCode === 2) return false;
+  throw new Error(`Failed to configure pacman repository! (${proc.exitCode})`);
 }
