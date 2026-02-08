@@ -680,7 +680,7 @@ async function makeFeaturePackage(
   try {
     await fs.cp(featureSourceDir, tempDir, { recursive: true });
 
-    const buildProc = Bun.spawn(['makepkg', '-scr', '--noconfirm'], {
+    const buildProc = Bun.spawn(['makepkg', '-sc', '--noconfirm'], {
       cwd: tempDir,
       env: {
         ...process.env,
@@ -691,11 +691,10 @@ async function makeFeaturePackage(
       stderr: 'pipe',
     });
     //onData?.(`\nmakepkg ${featureName}\n`); // TODO. forward output instead
-    await forwardProc2Fnc(buildProc, onData);
+    const stderr = await forwardProc2Fnc(buildProc, onData);
     await buildProc.exited;
 
     if (buildProc.exitCode !== 0) {
-      const stderr = await new Response(buildProc.stderr).text();
       throw new Error(`Build failed: ${stderr}`);
     }
 
@@ -754,6 +753,24 @@ async function makeFeaturePackageWithDependencies(
     ...(await makeFeaturePackage(featureName, destinationDir, onData))
   );
 
+  for (const pkg of result) {
+    const proc = Bun.spawn(
+      [
+        'repo-add',
+        '/var/lib/hyparvisor/repo/hyparvisor-local.db.tar.gz',
+        path.join(REPO_DIR, pkg),
+      ],
+      {
+        cwd: REPO_DIR,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: { ...process.env, TERM: 'dumb', NO_COLOR: '1', CLICOLOR: '0' },
+      }
+    );
+    await forwardProc2Fnc(proc, onData);
+    await proc.exited;
+  }
+  await syncPackages({}, onData);
   return result;
 }
 
@@ -778,7 +795,7 @@ async function installFeature(
         cwd: REPO_DIR,
         stdout: 'pipe',
         stderr: 'pipe',
-        env: { TERM: 'dumb' },
+        env: { ...process.env, TERM: 'dumb', NO_COLOR: '1', CLICOLOR: '0' },
       }
     );
     await forwardProc2Fnc(proc, onData);
@@ -787,29 +804,7 @@ async function installFeature(
   await ensureRepoConfigured();
   await syncPackages({}, onData);
 
-  const packages = await makeFeaturePackageWithDependencies(
-    featureName,
-    REPO_DIR,
-    onData
-  );
-  for (const pkg of packages) {
-    const proc = Bun.spawn(
-      [
-        'repo-add',
-        `${REPO_DIR}/hyparvisor-local.db.tar.gz`,
-        path.join(REPO_DIR, pkg),
-      ],
-      {
-        cwd: REPO_DIR,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        env: { TERM: 'dumb' },
-      }
-    );
-    await forwardProc2Fnc(proc, onData);
-    await proc.exited;
-  }
-  await syncPackages({}, onData);
+  await makeFeaturePackageWithDependencies(featureName, REPO_DIR, onData);
 
   await installPackage(featureName, {}, onData);
 
