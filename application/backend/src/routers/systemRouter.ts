@@ -763,7 +763,7 @@ async function installFeature(
   onData?: (chunk: string) => void
 ) {
   // Ensure hyparvisor-local repository is available for pacman.
-  if (!(await Bun.file(`${REPO_DIR}/hyparvisor-local.db.tar.gz`).exists())) {
+  if (!(await Bun.file(`${REPO_DIR}/hyparvisor-local.db`).exists())) {
     // Init database. Otherwise we won't be able to install stuff.
     const pkg = (
       await makeFeaturePackage('hyparvisor-feature-empty', REPO_DIR, onData)
