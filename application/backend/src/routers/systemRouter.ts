@@ -17,6 +17,7 @@ import {
   syncPackages,
 } from '../packageManager.js';
 import { getLiveResponse, makeLiveResponse } from '../liveResponse.js';
+import { stripANSI } from 'bun';
 const execAsync = promisify(exec);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
@@ -580,11 +581,15 @@ export const systemRouter = trpc.router({
         try {
           for (const feature of input.remove) {
             liveResponse.addChunk(`\n❌️ Removing feature "${feature}."\n`);
-            await removePackage(feature, {}, liveResponse.addChunk);
+            await removePackage(feature, {}, (chunk) =>
+              liveResponse.addChunk(stripANSI(chunk))
+            );
           }
           for (const feature of input.add) {
             liveResponse.addChunk(`\n📦 Installing feature "${feature}"\n`);
-            await installFeature(feature, liveResponse.addChunk);
+            await installFeature(feature, (chunk) =>
+              liveResponse.addChunk(stripANSI(chunk))
+            );
           }
           liveResponse.addChunk(`\n✅️ Features changed.\n`);
         } catch (ex) {
@@ -771,6 +776,7 @@ async function makeFeaturePackageWithDependencies(
     await proc.exited;
   }
   await syncPackages({}, onData);
+
   return result;
 }
 
