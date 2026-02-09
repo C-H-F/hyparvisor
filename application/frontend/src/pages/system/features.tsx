@@ -251,13 +251,15 @@ export default function Features() {
         .map((f) => f.pkgname),
     ]);
 
-    const removeSubs = (pkgname: string, remove: boolean) => {
+    const removeSubs = (pkgname: string, dst: Set<string>, remove: boolean) => {
       const feature = getFeature(pkgname);
       if (!feature) return;
-      if (remove) add.delete(pkgname);
-      feature.depends.forEach((x) => removeSubs(x, true));
+      if (remove) dst.delete(pkgname);
+      feature.depends.forEach((x) => removeSubs(x, dst, true));
     };
-    [...add].forEach((x) => removeSubs(x, false));
+
+    [...add].forEach((x) => removeSubs(x, add, false));
+    [...remove].forEach((x) => removeSubs(x, remove, false));
 
     return { add: [...add], remove: [...remove] };
   }
