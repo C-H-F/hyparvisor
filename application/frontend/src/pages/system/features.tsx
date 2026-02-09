@@ -17,7 +17,7 @@ import {
   TableRow,
 } from '@/components/shadcn/ui/table';
 import { useAsyncEffect } from '@/lib/react-utils';
-import { unprefix } from '@/lib/utils';
+import { isScrolledToBottom, scrollToBottom, unprefix } from '@/lib/utils';
 import { client } from '@/trpc-client';
 import {
   BoxesIcon,
@@ -139,7 +139,15 @@ export default function Features() {
                     const res = await client.system.getLiveResponse.query({
                       id: liveResponseId,
                     });
-                    if (res.response) setLiveResponse(res.response);
+                    if (res.response) {
+                      const atBottom = isScrolledToBottom();
+                      setLiveResponse(res.response);
+                      if (atBottom) {
+                        setTimeout(() => {
+                          scrollToBottom('bottom');
+                        }, 0);
+                      }
+                    }
                     if (res.done) {
                       await loadFeatures();
                       clearInterval(interval);
@@ -164,7 +172,9 @@ export default function Features() {
         )}
         <div className="clear-both"></div>
         {liveResponse && (
-          <pre className="my-8 w-full bg-secondary p-4">{liveResponse}</pre>
+          <pre className="my-8 w-full whitespace-break-spaces bg-secondary p-4">
+            {liveResponse}
+          </pre>
         )}
       </div>
     </StandardLayout>
@@ -245,6 +255,7 @@ export default function Features() {
     for (const pkgname of checked) {
       remove.delete(pkgname);
     }
+
     const add = new Set([
       ...features
         .filter((f) => !f.installed && checked.indexOf(f.pkgname) >= 0)

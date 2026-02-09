@@ -78,3 +78,34 @@ export function unprefix(str: string, prefix: string) {
   if (!str.startsWith(prefix)) return str;
   return str.substring(prefix.length);
 }
+
+export function isScrolledToBottom(
+  container: HTMLElement | null = null,
+  threshold = 20
+): boolean {
+  if (!container) {
+    const totalHeight = document.documentElement.scrollHeight;
+    const currentScroll = window.scrollY + window.innerHeight;
+    return Math.abs(totalHeight - currentScroll) < threshold;
+  }
+  const { scrollTop, scrollHeight, clientHeight } = container;
+  return Math.ceil(scrollTop) + clientHeight >= scrollHeight - threshold;
+}
+
+export function scrollToBottom(
+  anchorId = 'bottom',
+  container?: HTMLElement | null
+) {
+  const anchor = document.getElementById(anchorId);
+
+  if (anchor) {
+    anchor.scrollIntoView({ behavior: 'auto', block: 'end' });
+  } else if (container) {
+    container.scrollTop = container.scrollHeight;
+  } else {
+    window.scrollTo({
+      top: document.documentElement.scrollHeight || document.body.scrollHeight,
+      behavior: 'auto',
+    });
+  }
+}
