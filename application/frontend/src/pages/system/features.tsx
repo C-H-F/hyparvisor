@@ -27,10 +27,12 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
 type Feature = Awaited<ReturnType<typeof client.system.getFeatures.query>>[0];
 
 export default function Features() {
+  const { hash } = useLocation();
   const [loadingFeatures, setLoadingFeatures] = useState(true);
   const [updatesAvailable, setUpdatesAvailable] = useState(false);
   const [features, setFeatures] = useState([] as Feature[]);
@@ -38,7 +40,22 @@ export default function Features() {
   const [liveResponse, setLiveResponse] = useState('');
   const [busy, setBusy] = useState(false);
   useAsyncEffect(async () => {
-    await loadFeatures();
+    const features = await loadFeatures();
+
+    const toCheck = hash
+      .substring(1)
+      .split(/,/g)
+      .map((x) => 'hyparvisor-feature-' + x);
+    const checkedFeatues = new Set(checked);
+    const addFeature = (featureName: string) => {
+      const feature = getFeature(featureName, features);
+      if (!feature) return;
+      if (checkedFeatues.has(featureName)) return;
+      checkedFeatues.add(featureName);
+      for (const f of getSubFeatures(feature, features)) addFeature(f);
+    };
+    toCheck.forEach(addFeature);
+    setChecked([...checkedFeatues]);
   }, []);
 
   return (
@@ -247,6 +264,7 @@ export default function Features() {
     setFeatures(features);
     setChecked(features.filter((f) => f.installed).map((f) => f.pkgname));
     setLoadingFeatures(false);
+    return features;
   }
   function getFeatureChanges() {
     const remove = new Set([
@@ -274,12 +292,19 @@ export default function Features() {
 
     return { add: [...add], remove: [...remove] };
   }
-  function getFeature(pkgname: string) {
-    const res = features.filter((x) => x.pkgname === pkgname);
+  function getFeature(pkgname: string, featureSource: Feature[] | null = null) {
+    const res = (featureSource ?? features).filter(
+      (x) => x.pkgname === pkgname
+    );
     if (res.length <= 0) return null;
     return res[0];
   }
-  function getSubFeatures(feature: Feature) {
-    return feature.depends.filter((x) => features.some((f) => f.pkgname == x));
+  function getSubFeatures(
+    feature: Feature,
+    featureSource: Feature[] | null = null
+  ) {
+    return feature.depends.filter((x) =>
+      (featureSource ?? features).some((f) => f.pkgname == x)
+    );
   }
 }

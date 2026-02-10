@@ -40,10 +40,12 @@ export function Networks() {
 
       <Alert variant="destructive" className="mb-12">
         <AlertCircleIcon className="pr-2" />
-        <Button className="float-right mb-8 ml-4">
-          <PackageCheckIcon className="mr-2 h-6 w-6" />
-          Set Up
-        </Button>
+        <a href="/system/features#openvswitch">
+          <Button className="float-right mb-8 ml-4">
+            <PackageCheckIcon className="mr-2 h-6 w-6" />
+            Set Up
+          </Button>
+        </a>
         <AlertTitle>Open vSwitch not configured!</AlertTitle>
         <AlertDescription>
           Hyparvisor uses Open vSwitch for network administartion. Please set up

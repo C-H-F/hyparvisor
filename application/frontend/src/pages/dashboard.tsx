@@ -68,7 +68,7 @@ export default function Dashboard() {
       {virshAvailable === false && (
         <Alert variant="destructive" className="mb-12">
           <AlertCircleIcon className="pr-2" />
-          <a href="/system/features#libvirt:install">
+          <a href="/system/features#recommended">
             <Button className="float-right mb-8 ml-4">
               <PackageCheckIcon className="mr-2 h-6 w-6" />
               Set Up
@@ -77,10 +77,8 @@ export default function Dashboard() {
           <AlertTitle>libvirt not installed!</AlertTitle>
           <AlertDescription>
             Hyparvisor requires libvirt for many things like managing virtual
-            machines. Please set up libvirt. This can be done by pressing "Set
-            Up" button. Alternatively you can manually install libvirt. More
-            information about manual configuration can be found in our
-            documentation.
+            machines. Please set up libvirt or install the recommended feature
+            package.
           </AlertDescription>
         </Alert>
       )}
