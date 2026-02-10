@@ -1,7 +1,7 @@
 [Unit]
 Description=Hyparvisor web server
 Wants=network-online.target
-After=network-online.target
+After=network-online.target libvirtd.service
 
 [Service]
 User=hyparvisor
@@ -12,8 +12,6 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 ExecStart=/usr/bin/hyparvisor
 Type=exec
 Restart=always
-StandardOutput=tty
-StandardError=tty
 
 [Install]
-WantedBy=getty.target
+WantedBy=multi-user.target
