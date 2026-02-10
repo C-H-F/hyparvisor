@@ -1,6 +1,6 @@
 import StandardLayout from '@/components/layout/standard-layout';
 import { Button } from '@/components/shadcn/ui/button';
-import { Card } from '@/components/shadcn/ui/card';
+import { Skeleton } from '@/components/shadcn/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -11,6 +11,7 @@ import {
   TableRow,
 } from '@/components/shadcn/ui/table';
 import { useAsyncEffect } from '@/lib/react-utils';
+import { cn } from '@/lib/shadcn-utils';
 import { client } from '@/trpc-client';
 import {
   ExternalLinkIcon,
@@ -37,23 +38,16 @@ export default function Update() {
 
   return (
     <StandardLayout>
-      {state === 'checking' && (
-        <div className="m-20 flex items-center justify-center">
-          <Card className="flex flex-row items-center gap-5 p-5">
-            <Loader2Icon className="h-20 w-20 animate-spin opacity-50" />
-            <div>
-              <p>Please wait...</p>
-              <p>The system is currently checking for updates.</p>
-            </div>
-          </Card>
-        </div>
-      )}
-      {state === 'idle' && (
+      {(state === 'idle' || state === 'checking') && (
         <div>
-          {packages.length > 0 ? (
+          {packages.length > 0 || state === 'checking' ? (
             <>
               <Button
-                className="absolute top-10"
+                className={cn(
+                  'absolute',
+                  'top-10',
+                  (packages.length === 0 || state === 'checking') && 'hidden'
+                )}
                 variant="ghost"
                 onClick={startUpdate}
               >
@@ -63,7 +57,9 @@ export default function Update() {
               <h2 className="mb-4 text-2xl">Updates</h2>
               <Table>
                 <TableCaption>
-                  Found {packages.length} packages ready to update.
+                  {state === 'checking'
+                    ? 'Checking for updates...'
+                    : `Found ${packages.length} packages ready to update.`}
                 </TableCaption>
                 <TableHeader>
                   <TableRow>
@@ -73,28 +69,50 @@ export default function Update() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {packages.map((pkg) => (
-                    <TableRow key={pkg.name}>
-                      <TableCell>
-                        {pkg.repository === 'other' ? (
-                          pkg.name
-                        ) : (
-                          <a
-                            className="hover:underline"
-                            target="_blank"
-                            href={`https://archlinux.org/packages/${encodeURIComponent(
-                              pkg.repository
-                            )}/x86_64/${encodeURIComponent(pkg.name)}`}
-                          >
-                            {pkg.name}{' '}
-                            <ExternalLinkIcon className="inline-block h-3 w-3 opacity-25" />
-                          </a>
-                        )}
-                      </TableCell>
-                      <TableCell>{pkg.currentVersion}</TableCell>
-                      <TableCell>{pkg.latestVersion}</TableCell>
-                    </TableRow>
-                  ))}
+                  {state == 'idle'
+                    ? packages.map((pkg) => (
+                        <TableRow key={pkg.name}>
+                          <TableCell>
+                            {pkg.repository === 'other' ? (
+                              pkg.name
+                            ) : (
+                              <a
+                                className="hover:underline"
+                                target="_blank"
+                                href={`https://archlinux.org/packages/${encodeURIComponent(
+                                  pkg.repository
+                                )}/x86_64/${encodeURIComponent(pkg.name)}`}
+                              >
+                                {pkg.name}{' '}
+                                <ExternalLinkIcon className="inline-block h-3 w-3 opacity-25" />
+                              </a>
+                            )}
+                          </TableCell>
+                          <TableCell>{pkg.currentVersion}</TableCell>
+                          <TableCell>{pkg.latestVersion}</TableCell>
+                        </TableRow>
+                      ))
+                    : Array.from(Array(packages.length || 8).keys()).map(
+                        (i) => (
+                          <TableRow key={i}>
+                            <TableCell>
+                              <Skeleton
+                                className="h-5"
+                                style={{
+                                  width:
+                                    10 + Math.floor(Math.random() * 15) + 'ch',
+                                }}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Skeleton className="h-5 w-24" />
+                            </TableCell>
+                            <TableCell>
+                              <Skeleton className="h-5 w-24" />
+                            </TableCell>
+                          </TableRow>
+                        )
+                      )}
                 </TableBody>
               </Table>
 
@@ -104,7 +122,10 @@ export default function Update() {
                 </Button>
                 <span className="flex-grow"></span>
 
-                <Button disabled={packages.length <= 0} onClick={startUpdate}>
+                <Button
+                  disabled={packages.length <= 0 || state === 'checking'}
+                  onClick={startUpdate}
+                >
                   <MonitorDownIcon className="mr-3" /> Start update now
                 </Button>
               </div>
