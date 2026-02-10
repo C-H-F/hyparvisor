@@ -580,6 +580,8 @@ export const systemRouter = trpc.router({
 
       (async () => {
         try {
+          const libvirtWasInstalled = await isPackageInstalled('libvirt');
+
           for (const feature of input.remove) {
             liveResponse.addChunk(`\n❌️ Removing feature "${feature}."\n`);
             await removePackage(feature, {}, (chunk) =>
@@ -592,6 +594,53 @@ export const systemRouter = trpc.router({
               liveResponse.addChunk(stripANSI(chunk))
             );
           }
+
+          // Start and stop libvirt service if necessary
+          const libvirtIsInstalled = await isPackageInstalled('libvirt');
+          if (!libvirtWasInstalled && libvirtIsInstalled) {
+            liveResponse.addChunk(`\n🚀 Starting libvirtd service."\n`);
+            // Start and enable libvirtd
+            const startProc = Bun.spawn(
+              ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
+              { stdout: 'pipe', stderr: 'pipe' }
+            );
+            await forwardProc2Fnc(startProc, (chunk) =>
+              liveResponse.addChunk(chunk)
+            );
+            await startProc.exited;
+          }
+          if (libvirtWasInstalled && !libvirtIsInstalled) {
+            liveResponse.addChunk(`\n🔪 Stopping libvirtd service."\n`);
+
+            const stopProc = Bun.spawn(
+              [
+                'sudo',
+                'systemctl',
+                'stop',
+                'libvirtd.service',
+                'libvirtd.socket',
+                'libvirtd-ro.socket',
+                'libvirtd-admin.socket',
+              ],
+              { stdout: 'pipe', stderr: 'pipe' }
+            );
+            await forwardProc2Fnc(stopProc, (chunk) =>
+              liveResponse.addChunk(chunk)
+            );
+            await stopProc.exited;
+
+            {
+              const proc = await Bun.spawn(
+                ['sudo', 'systemctl', 'daemon-reload'],
+                { stdout: 'pipe', stderr: 'pipe' }
+              );
+              await forwardProc2Fnc(stopProc, (chunk) =>
+                liveResponse.addChunk(chunk)
+              );
+              await proc.exited;
+            }
+          }
+
           liveResponse.addChunk(`\n✅️ Features changed.\n`);
         } catch (ex) {
           liveResponse.addChunk(
@@ -813,18 +862,6 @@ async function installFeature(
   await makeFeaturePackageWithDependencies(featureName, REPO_DIR, onData);
 
   await installPackage(featureName, {}, onData);
-
-  if (
-    featureName === 'libvirt' ||
-    featureName === 'hyparivosr-feature-libvirt'
-  ) {
-    // Start and enable libvirtd
-    const startProc = Bun.spawn(
-      ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
-      {}
-    );
-    await startProc.exited;
-  }
 }
 
 export async function ensureRepoConfigured() {
