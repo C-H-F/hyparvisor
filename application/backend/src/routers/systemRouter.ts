@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import { TRPCError } from '@trpc/server';
 import { forwardProc2Fnc, isCommandAvailable } from '../utils.js';
 import fs from 'fs/promises';
+import nfs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { pkgname } from '../common.js';
@@ -618,12 +619,11 @@ export const systemRouter = trpc.router({
     .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
 
-      const featureRootPath = `/usr/share/${pkgname}/features`;
-      const dirs = await fs.readdir(featureRootPath);
+      if (!(await nfs.exists(FEATURE_DIR))) return [];
+      const dirs = await fs.readdir(FEATURE_DIR);
       const result = [] as z.infer<typeof zFeature>[];
       for (const dir of dirs) {
-        const featurePath = path.join(featureRootPath, dir);
-
+        const featurePath = path.join(FEATURE_DIR, dir);
         result.push(await readPkgbuild(path.join(featurePath, 'PKGBUILD')));
       }
       return result;
