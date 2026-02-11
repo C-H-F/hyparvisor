@@ -617,7 +617,7 @@ export const systemRouter = trpc.router({
                 'systemctl',
                 'enable',
                 '--now',
-                'virtlogd.socket',
+                'virtlogd.service',
                 'libvirtd.service',
               ],
               { stdout: 'pipe', stderr: 'pipe' }
