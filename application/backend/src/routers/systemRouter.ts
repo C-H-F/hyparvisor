@@ -600,6 +600,17 @@ export const systemRouter = trpc.router({
           if (!libvirtWasInstalled && libvirtIsInstalled) {
             liveResponse.addChunk(`\n🚀 Starting libvirtd service.\n`);
             // Start and enable libvirtd
+            {
+              const proc = Bun.spawn(['sudo', 'systemctl', 'daemon-reload'], {
+                stdout: 'pipe',
+                stderr: 'pipe',
+              });
+              await forwardProc2Fnc(proc, (chunk) =>
+                liveResponse.addChunk(chunk)
+              );
+              await proc.exited;
+            }
+
             const startProc = Bun.spawn(
               [
                 'sudo',
