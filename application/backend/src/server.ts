@@ -75,6 +75,9 @@ server.on('upgrade', (request, socket, head) => {
     websocketShell.handleUpgrade(request, socket, head);
     return;
   }
+
+  // Unknown upgrade URL.
+  socket.destroy();
 });
 
 console.log('🚀 Hyparvisor running.');
