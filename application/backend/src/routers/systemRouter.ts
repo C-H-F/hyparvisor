@@ -856,7 +856,7 @@ async function installFeature(
     await forwardProc2Fnc(proc, onData);
     await proc.exited;
   }
-  await ensureRepoConfigured();
+  await ensureRepoConfigured(onData);
   await syncPackages({}, onData);
 
   await makeFeaturePackageWithDependencies(featureName, REPO_DIR, onData);
@@ -864,15 +864,15 @@ async function installFeature(
   await installPackage(featureName, {}, onData);
 }
 
-export async function ensureRepoConfigured() {
+export async function ensureRepoConfigured(onData?: (chunk: string) => void) {
   const proc = Bun.spawn(
     ['sudo', '/usr/lib/hyparvisor/scripts/manage-repo.sh', 'install'],
     {
-      stdout: 'inherit', // Oder pipe für Logs
-      stderr: 'inherit',
+      stdout: 'pipe',
+      stderr: 'pipe',
     }
   );
-
+  await forwardProc2Fnc(proc, onData);
   await proc.exited;
 
   if (proc.exitCode === 0) return true;
