@@ -598,10 +598,17 @@ export const systemRouter = trpc.router({
           // Start and stop libvirt service if necessary
           const libvirtIsInstalled = await isPackageInstalled('libvirt');
           if (!libvirtWasInstalled && libvirtIsInstalled) {
-            liveResponse.addChunk(`\n🚀 Starting libvirtd service."\n`);
+            liveResponse.addChunk(`\n🚀 Starting libvirtd service.\n`);
             // Start and enable libvirtd
             const startProc = Bun.spawn(
-              ['sudo', 'systemctl', 'enable', '--now', 'libvirtd'],
+              [
+                'sudo',
+                'systemctl',
+                'enable',
+                '--now',
+                'virtlogd.socket',
+                'libvirtd.service',
+              ],
               { stdout: 'pipe', stderr: 'pipe' }
             );
             await forwardProc2Fnc(startProc, (chunk) =>
@@ -610,7 +617,7 @@ export const systemRouter = trpc.router({
             await startProc.exited;
           }
           if (libvirtWasInstalled && !libvirtIsInstalled) {
-            liveResponse.addChunk(`\n🔪 Stopping libvirtd service."\n`);
+            liveResponse.addChunk(`\n🔪 Stopping libvirtd service.\n`);
 
             const stopProc = Bun.spawn(
               [
