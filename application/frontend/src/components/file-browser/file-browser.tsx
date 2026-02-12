@@ -77,8 +77,8 @@ export default function FileBrowser(props: {
   mv?: MvFunc;
   mkdir?: MkdirFunc;
   touch?: TouchFunc;
-  mkQcow2?: MkQcow2Func;
-  download?: DownloadFunc;
+  mkQcow2?: MkQcow2Func | null;
+  download?: DownloadFunc | null;
   onNavigate?: (path: string) => void;
   onSelect?: (path: FsEntry[]) => void;
   onOpen?: (path: FsEntry) => void;

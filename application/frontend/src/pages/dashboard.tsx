@@ -154,8 +154,8 @@ export default function Dashboard() {
 
   async function checkVirshAvailability() {
     const res = await client.system.isCommandAvailable.query({
-      data: JSON.stringify(['virsh']),
+      command: 'virsh',
     });
-    setVirshAvailable(res[0]);
+    setVirshAvailable(res);
   }
 }

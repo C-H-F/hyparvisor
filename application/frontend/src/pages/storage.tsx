@@ -1,5 +1,6 @@
 import FileBrowser, { FsEntry } from '@/components/file-browser/file-browser';
 import StandardLayout from '@/components/layout/standard-layout';
+import { useAsyncEffect } from '@/lib/react-utils';
 import { client } from '@/trpc-client';
 import { useEffect, useState } from 'react';
 
@@ -35,10 +36,32 @@ export async function mkQcow2(path: string, size: number) {
   await client.file.mkQcow2.mutate({ path, size });
 }
 
+type DownloadFnc = typeof download;
+type MkQcow2Fnc = typeof mkQcow2;
+
 export default function Storage() {
   const [path, setPath] = useState(
     window.location.hash.length > 1 ? window.location.hash.substring(1) : '/'
   );
+  const [downloadFnc, setDownloadFnc] = useState<null | DownloadFnc>(null);
+  const [mkQcow2Fnc, setMkQcow2Fnc] = useState<null | MkQcow2Fnc>(null);
+  useAsyncEffect(async () => {
+    setDownloadFnc(
+      (await client.system.isCommandAvailable.query({
+        command: 'curl',
+      }))
+        ? download
+        : null
+    );
+    setMkQcow2Fnc(
+      (await client.system.isCommandAvailable.query({
+        command: 'qemu-img',
+      }))
+        ? mkQcow2
+        : null
+    );
+  }, []);
+
   useEffect(() => {
     window.location.hash = path;
   }, [path]);
@@ -53,8 +76,8 @@ export default function Storage() {
         mv={mv}
         touch={touch}
         mkdir={(path: string) => mkdir(path)}
-        mkQcow2={mkQcow2}
-        download={download}
+        mkQcow2={mkQcow2Fnc}
+        download={downloadFnc}
       />
     </StandardLayout>
   );

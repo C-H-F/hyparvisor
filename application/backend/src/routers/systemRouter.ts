@@ -530,20 +530,14 @@ export const systemRouter = trpc.router({
           ' used by the system are allowed. (virsh)',
       },
     })
-    .input(z.object({ data: z.string() }))
-    .output(z.boolean().nullable().array())
+    .input(z.object({ command: z.string() }))
+    .output(z.boolean().nullable())
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      let data = JSON.parse(input.data);
-      const arr = Array.isArray(data) ? data.map((x) => x + '') : [data + ''];
-
-      const allowedCommands = ['virsh'];
-      return Promise.all(
-        arr.map((x) => {
-          if (allowedCommands.indexOf(x) < 0) return null;
-          return isCommandAvailable(x);
-        })
-      );
+      const x = input.command;
+      const allowedCommands = ['virsh', 'curl', 'qemu-img'];
+      if (allowedCommands.indexOf(x) < 0) return null;
+      return isCommandAvailable(x);
     }),
   //#endregion isCommandAvailable
 
