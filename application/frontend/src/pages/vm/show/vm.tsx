@@ -189,21 +189,18 @@ export default function ShowVm() {
         <>
           <div className="my-3 flex flex-row items-center gap-3">
             <ComboBox
-              values={operatingSystems.reduce(
-                (prev, curr) => {
-                  prev[curr.id] = (
-                    <span className="whitespace-nowrap">
-                      <OsLogo
-                        osId={curr.id}
-                        className="mr-2 inline-block h-5 w-5"
-                      />
-                      <span>{curr.name}</span>
-                    </span>
-                  );
-                  return prev;
-                },
-                {} as Record<string, ReactNode>
-              )}
+              values={operatingSystems.reduce((prev, curr) => {
+                prev[curr.id] = (
+                  <span className="whitespace-nowrap">
+                    <OsLogo
+                      osId={curr.id}
+                      className="mr-2 inline-block h-5 w-5"
+                    />
+                    <span>{curr.name}</span>
+                  </span>
+                );
+                return prev;
+              }, {} as Record<string, ReactNode>)}
               trigger={
                 <Button
                   variant="ghost"
@@ -411,15 +408,18 @@ export default function ShowVm() {
             <div className="inline-flex flex-col items-stretch gap-3">
               <div
                 className="flex h-48 flex-col items-center overflow-hidden rounded-sm border-4 border-gray-800 bg-gray-800"
-                onClick={() => {
+                onClick={async () => {
                   const vncDevice = definition.devices.find(
                     (x) =>
                       x.deviceType == 'graphics' && x.graphicsDevice == 'vnc'
                   ) as VncGraphicsDevice | undefined;
-                  const vncPort = vncDevice?.port ?? 0;
+                  const vncToken = await client.vm.getVncToken.query({
+                    port: vncDevice?.port ?? 0,
+                  });
+                  // const vncToken = vncDevice?.port ?? 0;
                   window.open(
                     '/novnc/vnc.html?path=websockify/' +
-                      vncPort +
+                      vncToken +
                       '&autoconnect=1'
                   );
                 }}

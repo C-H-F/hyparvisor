@@ -28,6 +28,8 @@ import {
   networkDefinitionFromXml,
   networkDefinitionToXml,
 } from '../models/network.js';
+import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
+import jwt from 'jsonwebtoken';
 
 const vmInformation = z.object({
   id: z.number(),
@@ -719,6 +721,27 @@ export const vmRouter = trpc.router({
           ' --network ' +
           escapeShellArgument(input.uuid)
       );
+    }),
+  //#endregion startNetwork
+  //#region getVncToken
+  getVncToken: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getVncToken',
+        tags: ['vm'],
+        summary: 'Generates a JWT to access VNC.',
+        protect: true,
+      },
+    })
+    .input(z.object({ port: z.number() }))
+    .output(z.string())
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return jwt.sign({ port: input.port }, getJwtRuntimeSecret(), {
+        algorithm: allowedJwtAlgorithms[0],
+        expiresIn: '60s',
+      });
     }),
   //#endregion startNetwork
 });

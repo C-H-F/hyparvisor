@@ -12,7 +12,12 @@ import { parseArgs } from 'node:util';
 import { getIpAddresses, toNumber } from './utils.js';
 import { runServerActions } from './serverActions.js';
 import { startup } from './startup.js';
-import { pkgname } from './common.js';
+import {
+  allowedJwtAlgorithms,
+  getJwtRuntimeSecret,
+  pkgname,
+} from './common.js';
+import jwt from 'jsonwebtoken';
 
 export type AppRouter = typeof appRouter;
 
@@ -61,6 +66,16 @@ const server = app.listen(port);
 
 const websockifyWrapper = createWebsockifyWrapper({
   rootPath: '/websockify/',
+  resolvePort: (urlPath: string) => {
+    try {
+      const x = jwt.verify(urlPath, getJwtRuntimeSecret(), {
+        algorithms: [allowedJwtAlgorithms[0]],
+      }) as { port: number };
+      return +x.port;
+    } catch (ex) {
+      throw new Error(`Invalid token: ${ex}`);
+    }
+  },
 });
 
 const websocketShell = createWebsocketShell('/api/shell');
