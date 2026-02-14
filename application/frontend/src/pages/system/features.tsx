@@ -46,7 +46,7 @@ export default function Features() {
       .substring(1)
       .split(/,/g)
       .map((x) => 'hyparvisor-feature-' + x);
-    const checkedFeatues = new Set(checked);
+    const checkedFeatues = new Set<string>();
     const addFeature = (featureName: string) => {
       const feature = getFeature(featureName, features);
       if (!feature) return;
@@ -55,6 +55,10 @@ export default function Features() {
       for (const f of getSubFeatures(feature, features)) addFeature(f);
     };
     toCheck.forEach(addFeature);
+    features
+      .filter((f) => f.installed)
+      .map((f) => f.pkgname)
+      .forEach(addFeature);
     setChecked([...checkedFeatues]);
   }, []);
 
