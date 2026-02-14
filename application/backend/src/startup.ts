@@ -3,7 +3,7 @@ import { db } from './database/drizzle.js';
 import { temporaries } from './database/schema.js';
 import * as fs from 'node:fs/promises';
 import { isFile } from './utils.js';
-import { startCpuMonitor } from './cpuMonitor.js';
+import { startCpuMonitor } from './system/cpuMonitor.js';
 export async function startup() {
   startCpuMonitor();
   await deleteTempraryFiles();

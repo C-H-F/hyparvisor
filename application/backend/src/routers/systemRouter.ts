@@ -10,13 +10,13 @@ import nfs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { pkgname } from '../common.js';
-import { getCpuUsage } from '../cpuMonitor.js';
+import { getCpuUsage } from '../system/cpuMonitor.js';
 import {
   installPackage,
   isPackageInstalled,
   removePackage,
   syncPackages,
-} from '../packageManager.js';
+} from '../system/packageManager.js';
 import { getLiveResponse, makeLiveResponse } from '../liveResponse.js';
 import { stripANSI } from 'bun';
 const execAsync = promisify(exec);
