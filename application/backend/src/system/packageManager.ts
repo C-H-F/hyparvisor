@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { escapeRegexString, forwardProc2Fnc } from './utils.js';
+import { escapeRegexString, forwardProc2Fnc } from '../utils.js';
 
 const PACMAN_LOCK_FILE = '/var/lib/pacman/db.lck';
 async function isLocked() {
