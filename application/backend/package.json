@@ -30,7 +30,6 @@
     "vite-node": "^0.30.1"
   },
   "dependencies": {
-    "@farjs/better-sqlite3-wrapper": "^1.0.1",
     "@trpc/server": "10.45.1",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/ws": "^8.5.4",
