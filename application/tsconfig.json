@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "module": "esnext",
+    "target": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "types": ["bun-types"]
+  },
+  "include": ["operations.ts", "**/*.ts"]
+}

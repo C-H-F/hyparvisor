@@ -5,6 +5,7 @@
   "license": "AGPL-3.0",
   "private": true,
   "scripts": {
+    "serve": "bun operations.ts serve",
     "dev": "bun operations.ts dev",
     "clean": "bun operations.ts clean",
     "build": "bun operations.ts build",
@@ -16,7 +17,7 @@
     "frontend"
   ],
   "engines": {
-    "bun": ">=1.3.7"
+    "bun": ">=1.3.9"
   },
   "devDependencies": {
     "bun-types": "^1.3.9"
