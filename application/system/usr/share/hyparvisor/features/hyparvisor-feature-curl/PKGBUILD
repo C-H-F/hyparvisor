@@ -5,7 +5,7 @@ pkgdesc="Allows hyparvisor to download files from web ressources."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')
-options=('!strip')
+options=('!strip' '!debug')
 depends=(
   "hyparvisor"
   "curl"

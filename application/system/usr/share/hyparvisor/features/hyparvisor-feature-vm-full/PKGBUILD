@@ -5,7 +5,7 @@ pkgdesc="Bundle for running virtual machines in Hyparvisor."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')
-options=('!strip')
+options=('!strip' '!debug')
 depends=(
   "hyparvisor"
   "hyparvisor-feature-libvirt"

@@ -5,7 +5,7 @@ pkgdesc="Preferred Hyparvisor hypervisor - Required to run virtual machines."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')
-options=('!strip')
+options=('!strip' '!debug')
 depends=(
   "hyparvisor"
   "qemu-base"

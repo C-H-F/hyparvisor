@@ -5,4 +5,4 @@ pkgdesc="An empty feature without any functionality. Used to set up the reposito
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')
-options=('!strip')
+options=('!strip' '!debug')

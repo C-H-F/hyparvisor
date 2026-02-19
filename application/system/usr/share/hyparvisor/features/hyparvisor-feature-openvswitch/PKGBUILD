@@ -5,7 +5,7 @@ pkgdesc="Used to manage virtual networks in hyparvisor."
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')
-options=('!strip')
+options=('!strip' '!debug')
 depends=(
   "hyparvisor"
   "openvswitch"

@@ -5,7 +5,7 @@ pkgdesc="Installs all recommended features for hyparvisor as dependencies with a
 arch=('any')
 url="https://hyparvisor.com"
 license=('AGPL3')
-options=('!strip')
+options=('!strip' '!debug')
 depends=(
   "hyparvisor"
   "hyparvisor-feature-curl"
