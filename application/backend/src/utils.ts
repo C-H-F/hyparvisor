@@ -78,9 +78,11 @@ export function escapeRegexString(str: string) {
 
 export async function forwardProc2Fnc(
   proc: Bun.Subprocess<'ignore', 'pipe', 'pipe'>,
-  onData?: (chunk: string) => void
+  onData?: null | ((chunk: string) => void),
+  options?: { returnFullStderr?: boolean; returnFullStdout?: boolean }
 ) {
   let fullStdErr = '';
+  let fullStdOut = '';
   const decoder = new TextDecoder();
   const readStream = async (stream: ReadableStream, isStderr = false) => {
     const reader = stream.getReader();
@@ -88,7 +90,8 @@ export async function forwardProc2Fnc(
       const { done, value } = await reader.read();
       if (done) break;
       const chunk = decoder.decode(value);
-      if (isStderr) fullStdErr += chunk;
+      if (isStderr && options?.returnFullStderr) fullStdErr += chunk;
+      if (!isStderr && options?.returnFullStdout) fullStdOut += chunk;
       onData?.(chunk);
     }
   };
@@ -97,5 +100,5 @@ export async function forwardProc2Fnc(
     readStream(proc.stdout, false),
     readStream(proc.stderr, true),
   ]);
-  return fullStdErr;
+  return { stdout: fullStdOut, stderr: fullStdErr };
 }

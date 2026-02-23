@@ -757,7 +757,9 @@ async function makeFeaturePackage(
       stderr: 'pipe',
     });
     //onData?.(`\nmakepkg ${featureName}\n`); // TODO. forward output instead
-    const stderr = await forwardProc2Fnc(buildProc, onData);
+    const { stderr } = await forwardProc2Fnc(buildProc, onData, {
+      returnFullStderr: true,
+    });
     await buildProc.exited;
 
     if (buildProc.exitCode !== 0) {

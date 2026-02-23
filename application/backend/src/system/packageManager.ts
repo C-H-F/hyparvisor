@@ -27,7 +27,9 @@ async function runPacmanWithRetry(
       cwd: options?.cwd,
     });
 
-    const fullStdErr = await forwardProc2Fnc(proc, onData);
+    const { stderr: fullStdErr } = await forwardProc2Fnc(proc, onData, {
+      returnFullStderr: true,
+    });
 
     await proc.exited;
     if (proc.exitCode === 0) {
