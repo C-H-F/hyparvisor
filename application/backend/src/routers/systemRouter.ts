@@ -575,6 +575,7 @@ export const systemRouter = trpc.router({
       (async () => {
         try {
           const libvirtWasInstalled = await isPackageInstalled('libvirt');
+          const ovsWasInstalled = await isPackageInstalled('openvswitch');
 
           for (const feature of input.remove) {
             liveResponse.addChunk(`\n❌️ Removing feature "${feature}."\n`);
@@ -589,68 +590,71 @@ export const systemRouter = trpc.router({
             );
           }
 
+          const runCommand = async (cmd: string[]) => {
+            const proc = Bun.spawn(cmd, { stdout: 'pipe', stderr: 'pipe' });
+            await forwardProc2Fnc(proc, (chunk) =>
+              liveResponse.addChunk(chunk)
+            );
+            await proc.exited;
+          };
+
           // Start and stop libvirt service if necessary
           const libvirtIsInstalled = await isPackageInstalled('libvirt');
+          const ovsIsInstalled = await isPackageInstalled('openvswitch');
+
+          if (
+            libvirtWasInstalled != libvirtIsInstalled ||
+            ovsWasInstalled != ovsIsInstalled
+          )
+            await runCommand(['sudo', 'systemctl', 'daemon-reload']);
+
+          if (!ovsWasInstalled && ovsIsInstalled) {
+            liveResponse.addChunk(`\n🚀 Starting ovs-vswitchd service.\n`);
+            await runCommand([
+              'sudo',
+              'systemctl',
+              'enable',
+              '--now',
+              'ovs-vswitchd',
+            ]);
+          }
+
+          if (ovsWasInstalled && !ovsIsInstalled) {
+            liveResponse.addChunk(`\n🔪 Stopping ovs-vswitchd service.\n`);
+            await runCommand([
+              'sudo',
+              'systemctl',
+              'disable',
+              '--now',
+              'ovs-vswitchd',
+            ]);
+          }
+
           if (!libvirtWasInstalled && libvirtIsInstalled) {
             liveResponse.addChunk(`\n🚀 Starting libvirtd service.\n`);
             // Start and enable libvirtd
-            {
-              const proc = Bun.spawn(['sudo', 'systemctl', 'daemon-reload'], {
-                stdout: 'pipe',
-                stderr: 'pipe',
-              });
-              await forwardProc2Fnc(proc, (chunk) =>
-                liveResponse.addChunk(chunk)
-              );
-              await proc.exited;
-            }
-
-            const startProc = Bun.spawn(
-              [
-                'sudo',
-                'systemctl',
-                'enable',
-                '--now',
-                'virtlogd.service',
-                'libvirtd.service',
-              ],
-              { stdout: 'pipe', stderr: 'pipe' }
-            );
-            await forwardProc2Fnc(startProc, (chunk) =>
-              liveResponse.addChunk(chunk)
-            );
-            await startProc.exited;
+            await runCommand([
+              'sudo',
+              'systemctl',
+              'enable',
+              '--now',
+              'virtlogd.service',
+              'libvirtd.service',
+            ]);
           }
           if (libvirtWasInstalled && !libvirtIsInstalled) {
             liveResponse.addChunk(`\n🔪 Stopping libvirtd service.\n`);
 
-            const stopProc = Bun.spawn(
-              [
-                'sudo',
-                'systemctl',
-                'stop',
-                'libvirtd.service',
-                'libvirtd.socket',
-                'libvirtd-ro.socket',
-                'libvirtd-admin.socket',
-              ],
-              { stdout: 'pipe', stderr: 'pipe' }
-            );
-            await forwardProc2Fnc(stopProc, (chunk) =>
-              liveResponse.addChunk(chunk)
-            );
-            await stopProc.exited;
-
-            {
-              const proc = await Bun.spawn(
-                ['sudo', 'systemctl', 'daemon-reload'],
-                { stdout: 'pipe', stderr: 'pipe' }
-              );
-              await forwardProc2Fnc(stopProc, (chunk) =>
-                liveResponse.addChunk(chunk)
-              );
-              await proc.exited;
-            }
+            await runCommand([
+              'sudo',
+              'systemctl',
+              'disable',
+              '--now',
+              'libvirtd.service',
+              'libvirtd.socket',
+              'libvirtd-ro.socket',
+              'libvirtd-admin.socket',
+            ]);
           }
 
           liveResponse.addChunk(`\n✅️ Features changed.\n`);
