@@ -1,3 +1,4 @@
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/pacman
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/manage-repo.sh
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl
+hyparvisor ALL=(ALL) NOPASSWD: /sbin/ovs-vsctl
