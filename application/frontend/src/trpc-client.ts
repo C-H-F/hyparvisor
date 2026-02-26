@@ -5,8 +5,8 @@ import {
   loggerLink,
 } from '@trpc/client';
 import { observable } from '@trpc/server/observable';
-import type { AppRouter } from '@backend/server';
-//import { AppRouter } from '@backend/../dist/routers/appRouter';
+//import type { AppRouter } from '@backend/server';
+import { AppRouter } from '@backend/routers/appRouter';
 let sessionToken: string | null = null;
 export function setSessionToken(token: string | null) {
   sessionToken = token;
