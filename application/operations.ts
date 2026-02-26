@@ -70,11 +70,16 @@ switch (task) {
     console.log(`🌐 Serving at ${srv.protocol}://${srv.hostname}:${srv.port}`);
     break;
   case "deploy":
-    await $`bun run clean`;
-    await $`bun run build`;
-    await $`mkdir -p _dist/html_root`;
-    await $`cp -R backend/_dist/. _dist/`;
-    await $`cp -R frontend/_dist/. _dist/html_root/`;
+    try {
+      await $`bun run clean`;
+      await $`bun run build`;
+      await $`mkdir -p _dist/html_root`;
+      await $`cp -R backend/_dist/. _dist/`;
+      await $`cp -R frontend/_dist/. _dist/html_root/`;
+    } catch {
+      console.error("Deploy task failed.");
+      process.exit(1);
+    }
     break;
   case "clean":
     await $`rm -rf _dist`;
@@ -83,9 +88,29 @@ switch (task) {
     await $`rm -rf system/src`;
     await $`rm -rf system/hyparvisor`;
     await $`find system -name "hyparvisor-*.pkg.tar.zst" -delete`;
+  // no break. Call clean for all workspaces too.
   default:
-    await Promise.all(
-      projects.map((dir) => $`bun run ${task}`.cwd("./" + dir)),
-    );
+    let success = true;
+    const promises = projects.map(async (dir) => {
+      try {
+        await $`bun run ${task}`.cwd("./" + dir);
+        // console.log(dir, x.stdout);
+      } catch (ex: any) {
+        success = false;
+        if (ex.stdout && ex.stdout.length > 0)
+          console.log(
+            dir,
+            "\n  " + ex.stdout.toString().replace(/\n/g, "\n  "),
+          );
+        if (ex.stderr && ex.stderr.length > 0)
+          console.error(
+            dir,
+            "\n  " + ex.stderr.toString().replace(/\n/g, "\n  "),
+          );
+      }
+    });
+    await Promise.all(promises);
+    if (!success) process.exit(1);
+
     break;
 }
