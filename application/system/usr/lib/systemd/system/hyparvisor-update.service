@@ -5,7 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/hyparvisor-update.sh
+ExecCondition=/usr/bin/bash -c '! test -f /var/lib/pacman/db.lck'
+ExecStart=/usr/bin/pacman -Syu --noconfirm
 
-[Install]
-WantedBy=multi-user.target
+StandardOutput=file:/var/log/hyparvisor-update.log
+StandardError=file:/var/log/hyparvisor-update.log

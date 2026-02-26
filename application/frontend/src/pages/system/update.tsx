@@ -171,9 +171,12 @@ export default function Update() {
     setState('idle');
   }
   async function startUpdate() {
-    await client.system.update.mutate();
+    const promise = client.system.update.mutate();
     setState('updating');
     await showPendingUpdates();
+    try {
+      await promise;
+    } catch {}
     await checkForUpdates();
   }
   async function showPendingUpdates() {

@@ -31,4 +31,7 @@ post_remove() {
     rm -rf /var/lib/hyparvisor/repo
     echo "   - Removed local package repository cache."
   fi
+  if [ -f "/var/log/hyparvisor-update.log" ]; then
+    rm -f /var/log/hyparvisor-update.log
+  fi
 }

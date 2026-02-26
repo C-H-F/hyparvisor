@@ -289,7 +289,7 @@ export const systemRouter = trpc.router({
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
       const response = await execAsync(
-        'tail -c +' + (+input.start + 1) + ' /root/update.log'
+        'tail -c +' + (+input.start + 1) + ' /var/log/hyparvisor-update.log'
       );
       return response.stdout;
     }),
