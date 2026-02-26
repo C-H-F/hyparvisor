@@ -37,6 +37,7 @@
     "@radix-ui/react-tooltip": "^1.0.6",
     "@tailwindcss/container-queries": "^0.1.1",
     "@trpc/client": "10.45.1",
+    "@trpc/server": "^11.10.0",
     "bytes-iec": "^3.1.1",
     "class-variance-authority": "^0.6.1",
     "clsx": "^1.2.1",
