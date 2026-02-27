@@ -3,7 +3,6 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { forwardProc2Fnc } from '../utils.js';
 import base32 from 'hi-base32';
-import { unlink } from 'node:fs/promises';
 import { readFile } from 'node:fs/promises';
 
 const netPath = '/sys/class/net';
@@ -318,12 +317,20 @@ async function rootWrite(filePath: string, content: string) {
   }
 }
 
-export async function createSwitchForInterface(
-  iface: string,
-  bridgeName: string
-) {
+async function rootUnlink(filePath: string) {
+  await Bun.spawn(['sudo', 'rm', '-f', filePath]).exited;
+}
+
+export async function createSwitchForInterface(iface: string) {
   validateNetworkInterfaceName(iface);
+  const ifaceName = iface + '-port';
+  const bridgeName = iface;
   validateNetworkInterfaceName(bridgeName);
+  if (!(await networkInterfaceIsPhysical(iface))) {
+    throw new Error(
+      `Interface ${iface} is not a physical device or already part of a switch.`
+    );
+  }
 
   // Collect information about network interface.
   const ipData = await spawnForJson(['ip', '-j', 'addr', 'show', 'dev', iface]);
@@ -355,37 +362,112 @@ export async function createSwitchForInterface(
       nwFile = data.Path + '';
   }
 
-  const ifaceConfigPath = `/run/systemd/network/00-ignore-${iface}.network`;
+  if (!nwFile) {
+    throw new Error(`Could not determine active network profile for ${iface}`);
+  }
+
+  const ifaceConfigPath = `/run/systemd/network/00-ignore-${ifaceName}.network`;
+  const ifaceLinkPath = `/run/systemd/network/10-rename-${iface}.link`;
   const bridgeConfigPath = `/run/systemd/network/00-ovs-${bridgeName}.network`;
+
+  let interfaceRenamed = false;
+  let interfaceDown = false;
+
   try {
-    // Disable networt interface.
+    const ifaceConfig = await readFile(nwFile, 'utf-8');
+
+    // Configure network interface.
+    const linkMatches = ifaceConfig.match(/\[Link\][\s\S]*?(?=\n\[|$)/gi);
+    const originalLinkSection = linkMatches
+      ? linkMatches.join('\n\n')
+      : '[Link]';
     await rootWrite(
       ifaceConfigPath,
       `[Match]
-Name=${iface}
+Name=${ifaceName}
 
-[Link]
+${originalLinkSection}
 ActivationPolicy=up
 
 [Network]
 DHCP=no
 IPv6AcceptRA=no
+LinkLocalAddressing=no
+`
+      // Create .link file to rename eth0 to eth0-port.
+    );
+    await rootWrite(
+      ifaceLinkPath,
+      `[Match]
+MACAddress=${macAddress}
+
+[Link]
+Name=${ifaceName}
 `
     );
 
     // Configure bridge
-    let bridgeConfig = await readFile(nwFile, 'utf-8');
+    // Remove the whole [Link] and [Match] region.
 
-    // Replace the whole [Match] region!
-    bridgeConfig = bridgeConfig.replace(
-      /\[Match\][\s\S]*?(?=\n\[|$)/i,
-      `[Match]\nName=${bridgeName}\n\n`
-    );
-
-    // Remove the whole [Link] region. (We use a virtual interface now.)
-    bridgeConfig = bridgeConfig.replace(/\[Link\][\s\S]*?(?=\n\[|$)/i, '');
-
+    const bridgeConfig = ifaceConfig
+      .replace(
+        /\[Match\][\s\S]*?(?=\n\[|$)/gi,
+        `[Match]\nName=${bridgeName}\n\n`
+      )
+      .replace(/\[Link\][\s\S]*?(?=\n\[|$)/gi, '');
     await rootWrite(bridgeConfigPath, bridgeConfig);
+
+    {
+      // Shut down interface.
+      const proc = Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'down'], {
+        stderr: 'pipe',
+      });
+      if ((await proc.exited) !== 0) {
+        const err = await new Response(proc.stderr).text();
+        throw new Error(`Shutting down interface failed: ${err}`);
+      }
+    }
+    interfaceDown = true;
+
+    {
+      const proc = Bun.spawn(['sudo', 'ip', 'addr', 'flush', 'dev', iface], {
+        stderr: 'pipe',
+      });
+      if ((await proc.exited) !== 0)
+        throw new Error(
+          `IP flush failed: ${await new Response(proc.stderr).text()}`
+        );
+    }
+
+    const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
+      stderr: 'pipe',
+    });
+
+    if ((await reloadProc.exited) !== 0) {
+      const err = await new Response(reloadProc.stderr).text();
+      throw new Error(
+        `networkctl reload failed! Server might be offline. Error: ${err}`
+      );
+    }
+
+    // Avoid eth0-port from being renamed back to eth0 by applying
+    // the already written link.
+    await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
+
+    {
+      // Rename the interface to ${iface}-port.
+      const proc = Bun.spawn(
+        ['sudo', 'ip', 'link', 'set', iface, 'name', ifaceName],
+        {
+          stderr: 'pipe',
+        }
+      );
+      if ((await proc.exited) !== 0) {
+        const err = await new Response(proc.stderr).text();
+        throw new Error(`Renaming interface failed: ${err}`);
+      }
+    }
+    interfaceRenamed = true;
 
     // Create the OVS topology (Atomic execution)
     // We setup the L2 structure BEFORE we tell networkd to reload
@@ -407,7 +489,7 @@ IPv6AcceptRA=no
         '--may-exist',
         'add-port',
         bridgeName,
-        iface,
+        ifaceName,
       ],
       { stderr: 'pipe' }
     );
@@ -416,29 +498,34 @@ IPv6AcceptRA=no
       throw new Error(`OVS configuration failed: ${err}`);
     }
 
-    // Trigger systemd-networkd to apply the new files
-    // This flushes the old IP from the interface and applies it to the bridge
-    console.log('Reloading systemd-networkd to apply IP changes...');
-    const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
-      stderr: 'pipe',
-    });
-
-    if ((await reloadProc.exited) !== 0) {
-      const err = await new Response(reloadProc.stderr).text();
-      throw new Error(
-        `networkctl reload failed! Server might be offline. Error: ${err}`
-      );
-    }
+    // No startup of ifaceName. networkctl does it because of ActivationPolicy=up
 
     console.log(
       `Successfully migrated ${iface} to ${bridgeName} via systemd-networkd.`
     );
   } catch (error) {
     console.log('Migration failed. Rolling back volatile network configs...');
-    await unlink(ifaceConfigPath).catch(() => {});
-    await unlink(bridgeConfigPath).catch(() => {});
+
+    await rootUnlink(ifaceConfigPath).catch(() => {});
+    await rootUnlink(ifaceLinkPath).catch(() => {});
+    await rootUnlink(bridgeConfigPath).catch(() => {});
+
+    await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
+
     await Bun.spawn(['sudo', 'ovs-vsctl', '--if-exists', 'del-br', bridgeName])
       .exited;
+
+    if (interfaceRenamed) {
+      await Bun.spawn(['sudo', 'ip', 'link', 'set', ifaceName, 'name', iface])
+        .exited;
+    }
+    if (interfaceDown) {
+      await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'up']).exited;
+    }
+
+    // Reload networkctl to restore original routing
+    await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
+
     throw error;
   }
 }

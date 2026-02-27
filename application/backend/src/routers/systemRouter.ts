@@ -870,11 +870,11 @@ export const systemRouter = trpc.router({
         protect: true,
       },
     })
-    .input(z.object({ iface: z.string(), bridgeName: z.string() }))
+    .input(z.object({ iface: z.string() }))
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await createSwitchForInterface(input.iface, input.bridgeName);
+      await createSwitchForInterface(input.iface);
     }),
   //#endregion createSwitchForInterface
 });
