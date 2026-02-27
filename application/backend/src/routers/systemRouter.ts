@@ -19,6 +19,16 @@ import {
 } from '../system/packageManager.js';
 import { getLiveResponse, makeLiveResponse } from '../liveResponse.js';
 import { stripANSI } from 'bun';
+import {
+  addInterfaceToSwitch,
+  connectSwitches,
+  createSwitch,
+  createSwitchForInterface,
+  disconnectSwitches,
+  listNetworkInterfaces,
+  removeInterfaceFromSwitch,
+  removeSwitch,
+} from '../system/networkManager.js';
 const execAsync = promisify(exec);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
@@ -711,6 +721,162 @@ export const systemRouter = trpc.router({
       return getLiveResponse(input.id);
     }),
   //#endregion getLiveResponse
+  //#region listInterfaces
+  listInterfaces: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/network/listInterfaces',
+        tags: ['network'],
+        summary:
+          'Lists all available network interfaces and their mapping to OVS switches.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(
+      z.array(
+        z.object({
+          name: z.string(),
+          isPhysical: z.boolean(),
+          hasMaster: z.boolean(),
+          ovsSwitch: z.string().nullable(),
+        })
+      )
+    )
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return listNetworkInterfaces();
+    }),
+  //#endregion listInterfaces
+  //#region createSwitch
+  createSwitch: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/createSwitch',
+        tags: ['network'],
+        summary: 'Creates a new empty Open vSwitch bridge.',
+        protect: true,
+      },
+    })
+    .input(z.object({ bridgeName: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await createSwitch(input.bridgeName);
+    }),
+  //#endregion createSwitch
+  //#region addInterfaceToSwitch
+  addInterfaceToSwitch: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/addInterfaceToSwitch',
+        tags: ['network'],
+        summary: 'Adds an existing network interface to an OVS bridge.',
+        protect: true,
+      },
+    })
+    .input(z.object({ iface: z.string(), bridgeName: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await addInterfaceToSwitch(input.iface, input.bridgeName);
+    }),
+  //#endregion addInterfaceToSwitch
+  //#region connectSwitches
+  connectSwitches: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/connectSwitches',
+        tags: ['network'],
+        summary: 'Creates a patch link between two OVS bridges.',
+        protect: true,
+      },
+    })
+    .input(z.object({ bridgeA: z.string(), bridgeB: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await connectSwitches(input.bridgeA, input.bridgeB);
+    }),
+  //#endregion connectSwitches
+  //#region disconnectSwitches
+  disconnectSwitches: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/disconnectSwitches',
+        tags: ['network'],
+        summary: 'Removes the patch link between two OVS bridges.',
+        protect: true,
+      },
+    })
+    .input(z.object({ bridgeA: z.string(), bridgeB: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await disconnectSwitches(input.bridgeA, input.bridgeB);
+    }),
+  //#endregion disconnectSwitches
+  //#region removeInterfaceFromSwitch
+  removeInterfaceFromSwitch: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/removeInterfaceFromSwitch',
+        tags: ['network'],
+        summary: 'Removes a specific interface from an OVS bridge.',
+        protect: true,
+      },
+    })
+    .input(z.object({ iface: z.string(), bridgeName: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await removeInterfaceFromSwitch(input.iface, input.bridgeName);
+    }),
+  //#endregion removeInterfaceFromSwitch
+  //#region removeSwitch
+  removeSwitch: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/removeSwitch',
+        tags: ['network'],
+        summary:
+          'Deletes an OVS bridge and cleanly removes its associated patch ports.',
+        protect: true,
+      },
+    })
+    .input(z.object({ bridgeName: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await removeSwitch(input.bridgeName);
+    }),
+  //#endregion removeSwitch
+  //#region createSwitchForInterface
+  createSwitchForInterface: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/createSwitchForInterface',
+        tags: ['network'],
+        summary:
+          'Migrates a physical interface to a new OVS bridge by cloning its network config.',
+        protect: true,
+      },
+    })
+    .input(z.object({ iface: z.string(), bridgeName: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await createSwitchForInterface(input.iface, input.bridgeName);
+    }),
+  //#endregion createSwitchForInterface
 });
 
 function regexAt(str: string, r: RegExp, index: number = 1) {

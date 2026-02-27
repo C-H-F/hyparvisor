@@ -3,8 +3,8 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { forwardProc2Fnc } from '../utils.js';
 import base32 from 'hi-base32';
-import { write } from 'bun';
 import { unlink } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 
 const netPath = '/sys/class/net';
 
@@ -293,6 +293,31 @@ export async function removeSwitch(bridgeName: string) {
   await delProc.exited;
 }
 
+async function spawnForJson(cmds: string[]) {
+  const proc = Bun.spawn(cmds, { stdout: 'pipe' });
+  try {
+    return (await new Response(proc.stdout).json()) as any;
+  } catch {
+    return null;
+  }
+}
+
+async function rootWrite(filePath: string, content: string) {
+  const proc = Bun.spawn(['sudo', 'tee', filePath], {
+    stdin: 'pipe',
+    stdout: 'ignore',
+    stderr: 'pipe',
+  });
+  proc.stdin.write(content);
+  proc.stdin.flush();
+  proc.stdin.end();
+  const exitCode = await proc.exited;
+  if (exitCode !== 0) {
+    const err = await new Response(proc.stderr).text();
+    throw new Error(`Failed to write file '${filePath}': ${err}`);
+  }
+}
+
 export async function createSwitchForInterface(
   iface: string,
   bridgeName: string
@@ -300,12 +325,8 @@ export async function createSwitchForInterface(
   validateNetworkInterfaceName(iface);
   validateNetworkInterfaceName(bridgeName);
 
-  // Read existing systemd-networkd settings (IP & Gateway)
-  const ipProc = Bun.spawn(['ip', '-j', 'addr', 'show', 'dev', iface], {
-    stdout: 'pipe',
-  });
-  const ipData = (await new Response(ipProc.stdout).json()) as any;
-
+  // Collect information about network interface.
+  const ipData = await spawnForJson(['ip', '-j', 'addr', 'show', 'dev', iface]);
   if (!ipData || ipData.length === 0) {
     throw new Error(`Interface ${iface} does not exist or returned no data.`);
   }
@@ -316,97 +337,56 @@ export async function createSwitchForInterface(
       `Interface ${iface} is of type '${ifaceInfo.link_type}'. OVS requires 'ether'.`
     );
   }
+  const macAddress = ifaceInfo.address ?? '';
 
-  let ipCidrV4 = '';
-  const ipCidrV6List = [] as string[];
-  let macAddress = '';
-  if (ipData[0]?.address) macAddress = ipData[0].address;
-  if (ipData[0]?.addr_info) {
-    const ipv4 = ipData[0].addr_info.find(
-      (addr: any) => addr.family === 'inet'
-    );
-    if (ipv4) ipCidrV4 = `${ipv4.local}/${ipv4.prefixlen}`;
+  const nwStatus = await spawnForJson([
+    'sudo',
+    'networkctl',
+    'status',
+    iface,
+    '--json=short',
+  ]);
 
-    const ipv6Addrs = ifaceInfo.addr_info.filter(
-      (addr: any) => addr.family === 'inet6' && addr.scope === 'global'
-    );
-    for (const v6 of ipv6Addrs) {
-      ipCidrV6List.push(`${v6.local}/${v6.prefixlen}`);
-    }
+  let nwFile = '';
+  {
+    const data = nwStatus?.NetworkFile;
+    if (typeof data === 'string') nwFile = data;
+    if (nwFile && typeof nwFile === 'object' && 'Path' in nwFile)
+      nwFile = data.Path + '';
   }
 
-  if (!macAddress) throw new Error(`Could not read MAC address for ${iface}`);
-
-  // Fetch IPv4 default gateway
-  const routeV4Proc = Bun.spawn(
-    ['ip', '-j', '-4', 'route', 'show', 'dev', iface],
-    {
-      stdout: 'pipe',
-    }
-  );
-  const routeV4Data = (await new Response(routeV4Proc.stdout).json()) as any;
-  let defaultGatewayV4 = '';
-  const defaultRouteV4 = routeV4Data.find(
-    (route: any) => route.dst === 'default'
-  );
-  if (defaultRouteV4?.gateway) defaultGatewayV4 = defaultRouteV4.gateway;
-
-  // Fetch IPv6 default gateway
-  const routeV6Proc = Bun.spawn(
-    ['ip', '-j', '-6', 'route', 'show', 'dev', iface],
-    { stdout: 'pipe' }
-  );
-  const routeV6Data = (await new Response(routeV6Proc.stdout).json()) as any;
-  let defaultGatewayV6 = '';
-  const defaultRoute6 = routeV6Data.find(
-    (route: any) => route.dst === 'default'
-  );
-  if (defaultRoute6?.gateway) defaultGatewayV6 = defaultRoute6.gateway;
-
-  console.log(
-    `Preparing networkd configuration. IPv4: ${ipCidrV4}, GWv4: ${defaultGatewayV4}, IPv6s: ${ipCidrV6List.join(
-      ', '
-    )}, GWv6: ${defaultGatewayV6}`
-  );
-
-  // Create volatile systemd-networkd configuration in /run/ (RAM only)
-  // Prefix '00-' ensures it overrides any existing config in /etc/systemd/network/
-  const runNetworkDir = '/run/systemd/network';
-
-  // Disable IP handling on the physical interface
-  const ifaceConfigPath = join(runNetworkDir, `00-ignore-${iface}.network`);
-  const ifaceConfig = `[Match]
+  const ifaceConfigPath = `/run/systemd/network/00-ignore-${iface}.network`;
+  const bridgeConfigPath = `/run/systemd/network/00-ovs-${bridgeName}.network`;
+  try {
+    // Disable networt interface.
+    await rootWrite(
+      ifaceConfigPath,
+      `[Match]
 Name=${iface}
 
 [Link]
-# Interface must stay up, but unmanaged by networkd for IP routing
 ActivationPolicy=up
 
 [Network]
-# We don't want DHCP or static IPs here anymore
 DHCP=no
-`;
+IPv6AcceptRA=no
+`
+    );
 
-  // Configure the new OVS bridge to handle the IP
-  const bridgeConfigPath = join(runNetworkDir, `00-ovs-${bridgeName}.network`);
-  let bridgeConfig = `[Match]
-Name=${bridgeName}
+    // Configure bridge
+    let bridgeConfig = await readFile(nwFile, 'utf-8');
 
-[Network]
-`;
-  if (ipCidrV4) bridgeConfig += `Address=${ipCidrV4}\n`;
-  for (const ipv6 of ipCidrV6List) bridgeConfig += `Address=${ipv6}\n`;
+    // Replace the whole [Match] region!
+    bridgeConfig = bridgeConfig.replace(
+      /\[Match\][\s\S]*?(?=\n\[|$)/i,
+      `[Match]\nName=${bridgeName}\n\n`
+    );
 
-  if (defaultGatewayV4)
-    bridgeConfig += `\n[Route]\nGateway=${defaultGatewayV4}\n`;
-  if (defaultGatewayV6)
-    bridgeConfig += `\n[Route]\nGateway=${defaultGatewayV6}\n`;
+    // Remove the whole [Link] region. (We use a virtual interface now.)
+    bridgeConfig = bridgeConfig.replace(/\[Link\][\s\S]*?(?=\n\[|$)/i, '');
 
-  // Write configs using Bun's native file API
-  await write(ifaceConfigPath, ifaceConfig);
-  await write(bridgeConfigPath, bridgeConfig);
+    await rootWrite(bridgeConfigPath, bridgeConfig);
 
-  try {
     // Create the OVS topology (Atomic execution)
     // We setup the L2 structure BEFORE we tell networkd to reload
     const ovsProc = Bun.spawn(
