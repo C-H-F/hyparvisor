@@ -81,7 +81,7 @@
     "openapi-types": "^12.1.3",
     "postcss": "^8.4.24",
     "postcss-nested": "^6.0.1",
-    "prettier-plugin-tailwindcss": "^0.4.1",
+    "prettier": "^3.8.1",
     "rimraf": "^5.0.5",
     "tailwindcss": "^3.3.2",
     "typescript": "^5.3.3",
