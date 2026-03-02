@@ -365,16 +365,6 @@ export async function createSwitchForInterface(iface: string) {
     throw new Error(`Could not determine active network profile for ${iface}`);
   }
 
-  let leaseContent = '';
-  try {
-    if (nwStatus?.Index) {
-      leaseContent = await readFile(
-        `/run/systemd/netif/leases/${nwStatus.Index}`,
-        'utf-8'
-      );
-    }
-  } catch {}
-
   const ifaceConfigPath = `/run/systemd/network/00-ignore-${ifaceName}.network`;
   const ifaceLinkPath = `/run/systemd/network/10-rename-${iface}.link`;
   const bridgeConfigPath = `/run/systemd/network/00-ovs-${bridgeName}.network`;
@@ -514,17 +504,6 @@ IPv6AcceptRA=no`
     if ((await ovsProc.exited) !== 0) {
       const err = await new Response(ovsProc.stderr).text();
       throw new Error(`OVS configuration failed: ${err}`);
-    }
-
-    if (leaseContent) {
-      // Keep the lease alive (even on switch). We should get new leases
-      // seemlessly because name of interface changed.
-      const indexProc = Bun.spawn(
-        ['cat', `/sys/class/net/${bridgeName}/ifindex`],
-        { stdout: 'pipe' }
-      );
-      const newIfIndex = (await new Response(indexProc.stdout).text()).trim();
-      await rootWrite(`/run/systemd/netif/leases/${newIfIndex}`, leaseContent);
     }
 
     // Configure bridge

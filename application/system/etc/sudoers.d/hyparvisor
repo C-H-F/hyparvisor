@@ -7,7 +7,6 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/networkctl reload
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/00-ignore-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/10-rename-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/00-ovs-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/netif/leases/*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip link set *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip addr flush dev *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/udevadm control --reload
