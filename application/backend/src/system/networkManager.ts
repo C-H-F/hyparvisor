@@ -361,10 +361,19 @@ export async function createSwitchForInterface(iface: string) {
     if (nwFile && typeof nwFile === 'object' && 'Path' in nwFile)
       nwFile = data.Path + '';
   }
-
   if (!nwFile) {
     throw new Error(`Could not determine active network profile for ${iface}`);
   }
+
+  let leaseContent = '';
+  try {
+    if (nwStatus?.Index) {
+      leaseContent = await readFile(
+        `/run/systemd/netif/leases/${nwStatus.Index}`,
+        'utf-8'
+      );
+    }
+  } catch {}
 
   const ifaceConfigPath = `/run/systemd/network/00-ignore-${ifaceName}.network`;
   const ifaceLinkPath = `/run/systemd/network/10-rename-${iface}.link`;
@@ -439,17 +448,6 @@ Name=${ifaceName}
         );
     }
 
-    const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
-      stderr: 'pipe',
-    });
-
-    if ((await reloadProc.exited) !== 0) {
-      const err = await new Response(reloadProc.stderr).text();
-      throw new Error(
-        `networkctl reload failed! Server might be offline. Error: ${err}`
-      );
-    }
-
     // Avoid eth0-port from being renamed back to eth0 by applying
     // the already written link.
     await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
@@ -468,6 +466,14 @@ Name=${ifaceName}
       }
     }
     interfaceRenamed = true;
+
+    // Kills IPv6 entirely on the physical port to prevent routing conflicts
+    await Bun.spawn([
+      'sudo',
+      'sysctl',
+      '-w',
+      `net.ipv6.conf.${ifaceName}.disable_ipv6=1`,
+    ]).exited;
 
     // Create the OVS topology (Atomic execution)
     // We setup the L2 structure BEFORE we tell networkd to reload
@@ -496,6 +502,27 @@ Name=${ifaceName}
     if ((await ovsProc.exited) !== 0) {
       const err = await new Response(ovsProc.stderr).text();
       throw new Error(`OVS configuration failed: ${err}`);
+    }
+
+    if (leaseContent) {
+      // Keep the lease alive (even on switch). We should get new leases
+      // seemlessly because name of interface changed.
+      const indexProc = Bun.spawn(
+        ['cat', `/sys/class/net/${bridgeName}/ifindex`],
+        { stdout: 'pipe' }
+      );
+      const newIfIndex = (await new Response(indexProc.stdout).text()).trim();
+      await rootWrite(`/run/systemd/netif/leases/${newIfIndex}`, leaseContent);
+    }
+
+    const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
+      stderr: 'pipe',
+    });
+    if ((await reloadProc.exited) !== 0) {
+      const err = await new Response(reloadProc.stderr).text();
+      throw new Error(
+        `networkctl reload failed! Server might be offline. Error: ${err}`
+      );
     }
 
     // No startup of ifaceName. networkctl does it because of ActivationPolicy=up
