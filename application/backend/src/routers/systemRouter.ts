@@ -545,7 +545,13 @@ export const systemRouter = trpc.router({
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
       const x = input.command;
-      const allowedCommands = ['virsh', 'curl', 'qemu-img'];
+      const allowedCommands = [
+        'virsh',
+        'curl',
+        'qemu-img',
+        'networkctl',
+        'ovs-vsctl',
+      ];
       if (allowedCommands.indexOf(x) < 0) return null;
       return isCommandAvailable(x);
     }),
