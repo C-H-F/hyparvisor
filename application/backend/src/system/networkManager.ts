@@ -415,16 +415,16 @@ Name=${ifaceName}
 `
     );
 
-    // Configure bridge
-    // Remove the whole [Link] and [Match] region.
+    // Temporarily disable bridge too.
+    await rootWrite(
+      bridgeConfigPath,
+      `[Match]
+Name=${bridgeName}
 
-    const bridgeConfig = ifaceConfig
-      .replace(
-        /\[Match\][\s\S]*?(?=\n\[|$)/gi,
-        `[Match]\nName=${bridgeName}\n\n`
-      )
-      .replace(/\[Link\][\s\S]*?(?=\n\[|$)/gi, '');
-    await rootWrite(bridgeConfigPath, bridgeConfig);
+[Network]
+DHCP=no
+IPv6AcceptRA=no`
+    );
 
     {
       // Shut down interface.
@@ -446,6 +446,18 @@ Name=${ifaceName}
         throw new Error(
           `IP flush failed: ${await new Response(proc.stderr).text()}`
         );
+    }
+
+    {
+      const proc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
+        stderr: 'pipe',
+      });
+      if ((await proc.exited) !== 0) {
+        const err = await new Response(proc.stderr).text();
+        throw new Error(
+          `First networkctl reload failed! Server might be offline. Error: ${err}`
+        );
+      }
     }
 
     // Avoid eth0-port from being renamed back to eth0 by applying
@@ -515,13 +527,24 @@ Name=${ifaceName}
       await rootWrite(`/run/systemd/netif/leases/${newIfIndex}`, leaseContent);
     }
 
+    // Configure bridge
+    // Remove the whole [Link] and [Match] region.
+    const bridgeConfig = ifaceConfig
+      .replace(
+        /\[Match\][\s\S]*?(?=\n\[|$)/gi,
+        `[Match]\nName=${bridgeName}\n\n`
+      )
+      .replace(/\[Link\][\s\S]*?(?=\n\[|$)/gi, '');
+
+    await rootWrite(bridgeConfigPath, bridgeConfig);
+
     const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
       stderr: 'pipe',
     });
     if ((await reloadProc.exited) !== 0) {
       const err = await new Response(reloadProc.stderr).text();
       throw new Error(
-        `networkctl reload failed! Server might be offline. Error: ${err}`
+        `Final networkctl reload failed! Server might be offline. Error: ${err}`
       );
     }
 
