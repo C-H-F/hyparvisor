@@ -354,6 +354,11 @@ export async function createSwitchForInterface(iface: string) {
     '--json=short',
   ]);
 
+  const dhcp4GivenIp =
+    nwStatus.Addresses?.filter(
+      (a: any) => a.ConfigSource === 'dhcp4'
+    )?.[0]?.Address?.join('.') ?? '';
+
   let nwFile = '';
   {
     const data = nwStatus?.NetworkFile;
@@ -508,12 +513,21 @@ IPv6AcceptRA=no`
 
     // Configure bridge
     // Remove the whole [Link] and [Match] region.
-    const bridgeConfig = ifaceConfig
+    let bridgeConfig = ifaceConfig
       .replace(
         /\[Match\][\s\S]*?(?=\n\[|$)/gi,
         `[Match]\nName=${bridgeName}\n\n`
       )
       .replace(/\[Link\][\s\S]*?(?=\n\[|$)/gi, '');
+
+    if (dhcp4GivenIp) {
+      if (bridgeConfig.includes('[DHCPv4]'))
+        bridgeConfig = bridgeConfig.replace(
+          '[DHCPv4]',
+          `[DHCPv4]\nRequestIP=${dhcp4GivenIp}`
+        );
+      else bridgeConfig += `\n[DHCPv4]\nRequestIP=${dhcp4GivenIp}\n`;
+    }
 
     await rootWrite(bridgeConfigPath, bridgeConfig);
 
