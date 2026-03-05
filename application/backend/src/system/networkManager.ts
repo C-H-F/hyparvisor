@@ -321,7 +321,40 @@ async function rootUnlink(filePath: string) {
   await Bun.spawn(['sudo', 'rm', '-f', filePath]).exited;
 }
 
-export async function createSwitchForInterface(iface: string) {
+function getTemporaryNetworkPaths(iface: string) {
+  const ifaceName = iface + '-port';
+  const bridgeName = iface;
+  const ifaceConfigPath = `/run/systemd/network/00-ignore-${ifaceName}.network`;
+  const ifaceLinkPath = `/run/systemd/network/10-rename-${iface}.link`;
+  const bridgeConfigPath = `/run/systemd/network/00-ovs-${bridgeName}.network`;
+  return { ifaceConfigPath, ifaceLinkPath, bridgeConfigPath };
+}
+
+type CreateSwitchForInterfaceCb = (
+  iface: string,
+  action:
+    | 'creating'
+    | 'created'
+    | 'reverting'
+    | 'reverted'
+    | 'persisting'
+    | 'persisted'
+    | 'interrupted'
+    | 'failing'
+    | 'failed'
+) => void;
+const switchForInterfaceWatchdogs = {} as Record<
+  string,
+  {
+    timeout: NodeJS.Timeout;
+    cb?: CreateSwitchForInterfaceCb;
+    persist: () => Promise<void>;
+  }
+>;
+export async function createSwitchForInterface(
+  iface: string,
+  cb?: CreateSwitchForInterfaceCb
+) {
   validateNetworkInterfaceName(iface);
   const ifaceName = iface + '-port';
   const bridgeName = iface;
@@ -370,13 +403,13 @@ export async function createSwitchForInterface(iface: string) {
     throw new Error(`Could not determine active network profile for ${iface}`);
   }
 
-  const ifaceConfigPath = `/run/systemd/network/00-ignore-${ifaceName}.network`;
-  const ifaceLinkPath = `/run/systemd/network/10-rename-${iface}.link`;
-  const bridgeConfigPath = `/run/systemd/network/00-ovs-${bridgeName}.network`;
+  const { ifaceConfigPath, ifaceLinkPath, bridgeConfigPath } =
+    getTemporaryNetworkPaths(iface);
 
   let interfaceRenamed = false;
   let interfaceDown = false;
 
+  cb?.(iface, 'creating');
   try {
     const ifaceConfig = await readFile(nwFile, 'utf-8');
 
@@ -520,6 +553,7 @@ IPv6AcceptRA=no`
       )
       .replace(/\[Link\][\s\S]*?(?=\n\[|$)/gi, '');
 
+    const bridgeConfigWithoutRequestIP = bridgeConfig;
     if (dhcp4GivenIp) {
       if (bridgeConfig.includes('[DHCPv4]'))
         bridgeConfig = bridgeConfig.replace(
@@ -543,32 +577,153 @@ IPv6AcceptRA=no`
 
     // No startup of ifaceName. networkctl does it because of ActivationPolicy=up
 
+    cb?.(iface, 'created');
     console.log(
       `Successfully migrated ${iface} to ${bridgeName} via systemd-networkd.`
     );
+
+    // Watchdog
+    if (iface in switchForInterfaceWatchdogs) {
+      switchForInterfaceWatchdogs[iface].cb?.(iface, 'interrupted');
+      clearTimeout(switchForInterfaceWatchdogs[iface].timeout);
+    }
+    switchForInterfaceWatchdogs[iface] = {
+      timeout: setTimeout(async () => {
+        cb?.(iface, 'reverting');
+        await rollbackSwitchForInterface(iface).catch(() => {});
+        cb?.(iface, 'reverted');
+        delete switchForInterfaceWatchdogs[iface];
+      }, 10 * 60 * 1000),
+      cb,
+      persist: async () => {
+        const etcDir = '/etc/systemd/network';
+        const etcIfaceConfigPath = `${etcDir}/00-ignore-${ifaceName}.network`;
+        const etcIfaceLinkPath = `${etcDir}/10-rename-${iface}.link`;
+        const etcBridgeConfigPath = `${etcDir}/00-ovs-${bridgeName}.network`;
+
+        const secureInstall = async (
+          source: string,
+          dest: string,
+          sourceIsContent?: boolean
+        ) => {
+          if (sourceIsContent) {
+            await rootWrite(dest, source);
+          } else {
+            // Copy file (preserves original in /run just in case it fails midway)
+            const cpProc = Bun.spawn(['sudo', 'cp', source, dest], {
+              stderr: 'pipe',
+            });
+            if ((await cpProc.exited) !== 0) {
+              throw new Error(
+                `Copy failed: ${await new Response(cpProc.stderr).text()}`
+              );
+            }
+          }
+
+          // Enforce strict root ownership (prevents privilege escalation)
+          const chownProc = Bun.spawn(['sudo', 'chown', 'root:root', dest], {
+            stderr: 'pipe',
+          });
+          if ((await chownProc.exited) !== 0) {
+            throw new Error(
+              `Chown failed: ${await new Response(chownProc.stderr).text()}`
+            );
+          }
+
+          // Enforce strict permissions (644) so only root can modify
+          const chmodProc = Bun.spawn(['sudo', 'chmod', '644', dest], {
+            stderr: 'pipe',
+          });
+          if ((await chmodProc.exited) !== 0) {
+            throw new Error(
+              `Chmod failed: ${await new Response(chmodProc.stderr).text()}`
+            );
+          }
+        };
+
+        try {
+          // Safely move all three configs to permanent storage
+          await secureInstall(ifaceConfigPath, etcIfaceConfigPath);
+          await secureInstall(ifaceLinkPath, etcIfaceLinkPath);
+          await secureInstall(
+            bridgeConfigWithoutRequestIP,
+            etcBridgeConfigPath,
+            true
+          );
+
+          // Clean up the volatile /run directory
+          await rootUnlink(ifaceConfigPath).catch(() => {});
+          await rootUnlink(ifaceLinkPath).catch(() => {});
+          await rootUnlink(bridgeConfigPath).catch(() => {});
+
+          console.log(
+            'Network configurations successfully persisted to /etc/systemd/network/'
+          );
+        } catch (err) {
+          await rollbackSwitchForInterface(iface);
+          throw err;
+        }
+      },
+    };
   } catch (error) {
     console.log('Migration failed. Rolling back volatile network configs...');
 
-    await rootUnlink(ifaceConfigPath).catch(() => {});
-    await rootUnlink(ifaceLinkPath).catch(() => {});
-    await rootUnlink(bridgeConfigPath).catch(() => {});
-
-    await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
-
-    await Bun.spawn(['sudo', 'ovs-vsctl', '--if-exists', 'del-br', bridgeName])
-      .exited;
-
-    if (interfaceRenamed) {
-      await Bun.spawn(['sudo', 'ip', 'link', 'set', ifaceName, 'name', iface])
-        .exited;
-    }
-    if (interfaceDown) {
-      await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'up']).exited;
-    }
-
-    // Reload networkctl to restore original routing
-    await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
-
+    cb?.(iface, 'failing');
+    await rollbackSwitchForInterface(iface, {
+      doNotRestoreName: !interfaceRenamed,
+      doNotPutBackUp: !interfaceDown,
+    });
+    cb?.(iface, 'failed');
     throw error;
   }
+}
+
+export async function deleteBridge(bridgeName: string) {
+  await Bun.spawn(['sudo', 'ovs-vsctl', '--if-exists', 'del-br', bridgeName])
+    .exited;
+}
+
+export async function rollbackSwitchForInterface(
+  iface: string,
+  options?: { doNotRestoreName: boolean; doNotPutBackUp: boolean }
+) {
+  validateNetworkInterfaceName(iface);
+  const ifaceName = iface + '-port';
+  const bridgeName = iface;
+  validateNetworkInterfaceName(bridgeName);
+
+  const { ifaceConfigPath, ifaceLinkPath, bridgeConfigPath } =
+    getTemporaryNetworkPaths(iface);
+
+  await rootUnlink(ifaceConfigPath).catch(() => {});
+  await rootUnlink(ifaceLinkPath).catch(() => {});
+  await rootUnlink(bridgeConfigPath).catch(() => {});
+
+  await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
+
+  deleteBridge(bridgeName);
+
+  if (!options?.doNotRestoreName)
+    try {
+      await Bun.spawn(['sudo', 'ip', 'link', 'set', ifaceName, 'name', iface])
+        .exited;
+    } catch {}
+
+  if (!options?.doNotPutBackUp)
+    try {
+      await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'up']).exited;
+    } catch {}
+
+  // Reload networkctl to restore original routing
+  await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
+}
+
+export async function persistSwitchForInterface(iface: string) {
+  const data = switchForInterfaceWatchdogs[iface];
+  if (!data) return;
+  clearTimeout(data.timeout);
+  data.cb?.(iface, 'persisting');
+  await data.persist();
+  data.cb?.(iface, 'persisted');
+  delete switchForInterfaceWatchdogs[iface];
 }

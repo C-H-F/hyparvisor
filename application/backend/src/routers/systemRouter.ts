@@ -26,9 +26,13 @@ import {
   createSwitchForInterface,
   disconnectSwitches,
   listNetworkInterfaces,
+  persistSwitchForInterface,
   removeInterfaceFromSwitch,
   removeSwitch,
 } from '../system/networkManager.js';
+import { db } from '../database/drizzle.js';
+import { temporaries } from '../database/schema.js';
+import { eq } from 'drizzle-orm';
 const execAsync = promisify(exec);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
@@ -880,9 +884,32 @@ export const systemRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await createSwitchForInterface(input.iface);
+      await createSwitchForInterface(input.iface, (iface, action) => {
+        const key = 'ovs-switch://' + iface;
+        if (action === 'creating') db.insert(temporaries).values({ key }).run();
+        if (action === 'persisted')
+          db.delete(temporaries).where(eq(temporaries.key, key)).run();
+      });
     }),
   //#endregion createSwitchForInterface
+  //#region persistSwitchForInterface
+  persistSwitchForInterface: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/persistSwitchForInterface',
+        tags: ['network'],
+        summary: '...',
+        protect: true,
+      },
+    })
+    .input(z.object({ iface: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await persistSwitchForInterface(input.iface);
+    }),
+  //#endregion persistSwitchForInterface
 });
 
 function regexAt(str: string, r: RegExp, index: number = 1) {

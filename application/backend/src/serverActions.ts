@@ -5,6 +5,7 @@ import { rmdir, stat, unlink } from 'fs/promises';
 import { z } from 'zod';
 import { vmState } from './models/vm.js';
 import { listAllVirtualMachines } from './virshManager.js';
+import { deleteBridge } from './system/networkManager.js';
 
 const action = z.union([
   z.literal('cpu_usage'),
@@ -16,6 +17,7 @@ export type Action = z.infer<typeof action>;
 export async function runServerActions() {
   // Delete all temporary files that still exist from the last session.
   await deleteTemporaryFiles();
+  await deleteTemporaryOvsBridges();
   await updateDomainActions();
 }
 let errShown = false;
@@ -90,6 +92,23 @@ async function deleteTemporaryFiles() {
       else if (file.isFile()) await unlink(filePath);
       db.delete(temporaries)
         .where(eq(temporaries.key, temporaryFile.key))
+        .run();
+    } catch {}
+  }
+}
+
+async function deleteTemporaryOvsBridges() {
+  const temporaryBridges = db
+    .select()
+    .from(temporaries)
+    .where(like(temporaries.key, 'ovs-bridge://%'))
+    .all();
+  for (const temporaryBridge of temporaryBridges) {
+    const bridgeName = temporaryBridge.key.slice('ovs-bridge://'.length);
+    try {
+      await deleteBridge(bridgeName);
+      db.delete(temporaries)
+        .where(eq(temporaries.key, temporaryBridge.key))
         .run();
     } catch {}
   }
