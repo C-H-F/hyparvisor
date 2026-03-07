@@ -1,5 +1,6 @@
 import { $ } from "bun";
 import { readdir } from "fs/promises";
+import { networkInterfaces } from "os";
 import { join } from "path";
 
 const task = process.argv[2];
@@ -68,6 +69,17 @@ switch (task) {
       },
     });
     console.log(`🌐 Serving at ${srv.protocol}://${srv.hostname}:${srv.port}`);
+
+    for (const v of Object.values(networkInterfaces())) {
+      if (!v) continue;
+      for (const iface of v)
+        if (!iface.internal) {
+          if (iface.family === "IPv4")
+            console.log(`  - ${srv.protocol}://${iface.address}:${srv.port}`);
+          if (iface.family === "IPv6")
+            console.log(`  - ${srv.protocol}://[${iface.address}]:${srv.port}`);
+        }
+    }
     break;
   case "deploy":
     try {
