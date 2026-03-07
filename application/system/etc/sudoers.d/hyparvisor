@@ -1,15 +1,37 @@
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/pacman
+# System and package management
+# TODO: Limit access to pacman and systemctl
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/pacman *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/manage-repo.sh
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl
-hyparvisor ALL=(ALL) NOPASSWD: /sbin/ovs-vsctl
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl *
+
+# Network daemons and tools
+hyparvisor ALL=(ALL) NOPASSWD: /sbin/ovs-vsctl *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/networkctl status *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/networkctl reload
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/udevadm control --reload
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/sysctl -w net.ipv6.conf.*.disable_ipv6=1
+
+# IP command
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip link set *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip addr flush dev *
+
+# Volatile configurations
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/00-ignore-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/10-rename-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/00-ovs-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip link set *
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip addr flush dev *
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/udevadm control --reload
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /run/systemd/network/00-ignore-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /run/systemd/network/10-rename-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /run/systemd/network/00-ovs-*
+
+# Network configuration persistency
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /etc/systemd/network/00-ovs-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/cp /run/systemd/network/00-ignore-* /etc/systemd/network/00-ignore-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/cp /run/systemd/network/10-rename-* /etc/systemd/network/10-rename-*
+
+# Network configuration persistency permissions
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chown root\:root /etc/systemd/network/00-ignore-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chown root\:root /etc/systemd/network/10-rename-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chown root\:root /etc/systemd/network/00-ovs-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/00-ignore-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/10-rename-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/00-ovs-*
