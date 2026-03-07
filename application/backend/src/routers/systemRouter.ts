@@ -266,7 +266,7 @@ export const systemRouter = trpc.router({
           message: 'Running updates...',
           code: 'TOO_MANY_REQUESTS',
         });
-      await execAsync('sudo systemctl start hyparvisor-update');
+      execAsync('sudo systemctl start hyparvisor-update').catch((ex) => {});
     }),
   //#endregion update
   //#region isUpdating
