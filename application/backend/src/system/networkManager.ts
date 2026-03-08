@@ -734,6 +734,7 @@ export async function rollbackSwitchForInterface(
 
   if (!options?.doNotRestoreName)
     try {
+      await Bun.spawn(['sudo', 'ip', 'link', 'set', ifaceName, 'down']).exited;
       await Bun.spawn(['sudo', 'ip', 'link', 'set', ifaceName, 'name', iface])
         .exited;
     } catch {}
