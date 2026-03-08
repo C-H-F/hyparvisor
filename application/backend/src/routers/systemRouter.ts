@@ -889,6 +889,8 @@ export const systemRouter = trpc.router({
         if (action === 'creating') db.insert(temporaries).values({ key }).run();
         if (action === 'persisted')
           db.delete(temporaries).where(eq(temporaries.key, key)).run();
+        if (action === 'reverted')
+          db.delete(temporaries).where(eq(temporaries.key, key)).run();
       });
     }),
   //#endregion createSwitchForInterface
