@@ -171,22 +171,26 @@ export default function Update() {
     setState('idle');
   }
   async function startUpdate() {
-    client.system.update.mutate().catch(() => {});
+    client.system.update.mutate().catch(console.error);
     setState('updating');
+    setUpdateLog('');
+    await new Promise((cb) => setTimeout(cb, 1000));
     await showPendingUpdates();
     await checkForUpdates();
   }
   async function showPendingUpdates() {
     let isUpdating = true;
+    let currentLogOffset = 0;
     do {
+      const newLogs = await client.system.getUpdateStatus.query({
+        start: currentLogOffset,
+      });
+      if (newLogs) {
+        currentLogOffset += newLogs.length;
+        setUpdateLog((prevLog) => prevLog + newLogs);
+      }
       isUpdating = await client.system.isUpdating.query();
-      setUpdateLog(
-        updateLog +
-          (await client.system.getUpdateStatus.query({
-            start: updateLog.length,
-          }))
-      );
-      await new Promise((cb) => setTimeout(cb, 1000));
+      if (isUpdating) await new Promise((cb) => setTimeout(cb, 1000));
     } while (isUpdating);
   }
 }

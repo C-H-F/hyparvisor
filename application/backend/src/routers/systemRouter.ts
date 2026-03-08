@@ -554,7 +554,7 @@ export const systemRouter = trpc.router({
         'curl',
         'qemu-img',
         'networkctl',
-        'ovs-vsctl',
+        '/usr/bin/ovs-vsctl',
       ];
       if (allowedCommands.indexOf(x) < 0) return null;
       return isCommandAvailable(x);
