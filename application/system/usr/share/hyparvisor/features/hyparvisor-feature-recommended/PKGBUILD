@@ -11,4 +11,5 @@ depends=(
   "hyparvisor-feature-curl"
   "hyparvisor-feature-openvswitch"
   "hyparvisor-feature-vm-full"
+  "hyparvisor-feature-kernel-modules-hook"
 )
