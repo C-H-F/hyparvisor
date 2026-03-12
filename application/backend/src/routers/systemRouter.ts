@@ -597,6 +597,9 @@ export const systemRouter = trpc.router({
         try {
           const libvirtWasInstalled = await isPackageInstalled('libvirt');
           const ovsWasInstalled = await isPackageInstalled('openvswitch');
+          const kernelModulesHookWasInstalled = await isPackageInstalled(
+            'kernel-modules-hook'
+          );
 
           for (const feature of input.remove) {
             liveResponse.addChunk(`\n❌️ Removing feature "${feature}."\n`);
@@ -622,6 +625,9 @@ export const systemRouter = trpc.router({
           // Start and stop libvirt service if necessary
           const libvirtIsInstalled = await isPackageInstalled('libvirt');
           const ovsIsInstalled = await isPackageInstalled('openvswitch');
+          const kernelModulesHookInstalled = await isPackageInstalled(
+            'kernel-modules-hook'
+          );
 
           if (
             libvirtWasInstalled != libvirtIsInstalled ||
@@ -675,6 +681,30 @@ export const systemRouter = trpc.router({
               'libvirtd.socket',
               'libvirtd-ro.socket',
               'libvirtd-admin.socket',
+            ]);
+          }
+          if (!kernelModulesHookWasInstalled && kernelModulesHookInstalled) {
+            liveResponse.addChunk(
+              `\n🚀 Starting linux-modules-cleanup.service.\n`
+            );
+            await runCommand([
+              'sudo',
+              'systemctl',
+              'enable',
+              '--now',
+              'linux-modules-cleanup.service',
+            ]);
+          }
+          if (kernelModulesHookWasInstalled && !kernelModulesHookInstalled) {
+            liveResponse.addChunk(
+              `\n🔪 Stopping linux-modules-cleanup.service.\n`
+            );
+            await runCommand([
+              'sudo',
+              'systemctl',
+              'disable',
+              '--now',
+              'linux-modules-cleanup.service',
             ]);
           }
 
