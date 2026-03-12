@@ -25,6 +25,7 @@ import {
   createSwitch,
   createSwitchForInterface,
   disconnectSwitches,
+  isRebootRequired,
   listNetworkInterfaces,
   persistSwitchForInterface,
   removeInterfaceFromSwitch,
@@ -912,6 +913,25 @@ export const systemRouter = trpc.router({
       await persistSwitchForInterface(input.iface);
     }),
   //#endregion persistSwitchForInterface
+  //#region rebootRequired
+  rebootRequired: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/reboorRequired',
+        tags: ['system'],
+        summary:
+          'Checks if the system is using the latest kernel. Checks if a reboot is required.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(z.boolean())
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await isRebootRequired();
+    }),
+  //#endregion rebootRequired
 });
 
 function regexAt(str: string, r: RegExp, index: number = 1) {
