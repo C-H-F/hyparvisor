@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { forwardProc2Fnc } from '../utils.js';
 import base32 from 'hi-base32';
 import { readFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 
 const netPath = '/sys/class/net';
 
@@ -756,4 +757,28 @@ export async function persistSwitchForInterface(iface: string) {
   await data.persist();
   data.cb?.(iface, 'persisted');
   delete switchForInterfaceWatchdogs[iface];
+}
+
+export async function isRebootRequired() {
+  try {
+    const proc = Bun.spawn(['uname', '-r'], { stdout: 'pipe' });
+    const runningKernel = (await new Response(proc.stdout).text()).trim();
+    const moduleDir = `/usr/lib/modules/${runningKernel}`;
+    try {
+      await stat(`/usr/lib/modules/${runningKernel}`);
+      return false;
+    } catch (err: any) {
+      if (err.code === 'ENOENT') return true;
+      throw err;
+    }
+
+    const pacmanProc = Bun.spawn(['pacman', '-Qo', moduleDir], {
+      stdout: 'ignore',
+      stderr: 'ignore',
+    });
+    const exitCode = await pacmanProc.exited;
+    return exitCode !== 0;
+  } catch (error) {
+    return false;
+  }
 }
