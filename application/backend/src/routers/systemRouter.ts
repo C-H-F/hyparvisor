@@ -782,6 +782,7 @@ export const systemRouter = trpc.router({
           isPhysical: z.boolean(),
           hasMaster: z.boolean(),
           ovsSwitch: z.string().nullable(),
+          delete: z.string().nullable().optional(),
         })
       )
     )

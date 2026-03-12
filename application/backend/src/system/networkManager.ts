@@ -57,24 +57,27 @@ export async function getNetworkInterfaceOvsBridge(iface: string) {
   return stdout.trim();
 }
 
+type NetworkInterfaceInfo = {
+  name: string;
+  isPhysical: boolean;
+  hasMaster: boolean;
+  ovsSwitch: null | string;
+  delete?: string | null;
+};
 export async function listNetworkInterfaces() {
-  const result = [
-    {
-      name: 'lo',
-      isPhysical: false,
-      hasMaster: false,
-      ovsSwitch: null as null | string,
-    },
-  ];
+  const result = [] as NetworkInterfaceInfo[];
   const interfaces = await readdir(netPath);
   for (const iface of interfaces) {
     if (iface === 'lo') continue;
-    result.push({
+    const x: NetworkInterfaceInfo = {
       name: iface,
       isPhysical: await networkInterfaceIsPhysical(iface),
       hasMaster: await networkInterfaceHasMaster(iface),
       ovsSwitch: await getNetworkInterfaceOvsBridge(iface),
-    });
+    };
+    const del = getSwitchDeleteTime(iface);
+    if (del) x.delete = del.toISOString();
+    result.push(x);
   }
   return result;
 }
@@ -374,8 +377,13 @@ const switchForInterfaceWatchdogs = {} as Record<
     timeout: NodeJS.Timeout;
     cb?: CreateSwitchForInterfaceCb;
     persist: () => Promise<void>;
+    deleteTime: Date;
   }
 >;
+function getSwitchDeleteTime(iface: string) {
+  if (!(iface in switchForInterfaceWatchdogs)) return null;
+  return switchForInterfaceWatchdogs[iface].deleteTime;
+}
 export async function createSwitchForInterface(
   iface: string,
   cb?: CreateSwitchForInterfaceCb
@@ -612,13 +620,14 @@ IPv6AcceptRA=no`
       switchForInterfaceWatchdogs[iface].cb?.(iface, 'interrupted');
       clearTimeout(switchForInterfaceWatchdogs[iface].timeout);
     }
+    const secondsToDelete = 10 * 60 * 1000;
     switchForInterfaceWatchdogs[iface] = {
       timeout: setTimeout(async () => {
         cb?.(iface, 'reverting');
         await rollbackSwitchForInterface(iface).catch(() => {});
         cb?.(iface, 'reverted');
         delete switchForInterfaceWatchdogs[iface];
-      }, 10 * 60 * 1000),
+      }, secondsToDelete),
       cb,
       persist: async () => {
         const etcDir = '/etc/systemd/network';
@@ -689,6 +698,7 @@ IPv6AcceptRA=no`
           throw err;
         }
       },
+      deleteTime: new Date(Date.now() + secondsToDelete * 1000),
     };
   } catch (error) {
     console.log('Migration failed. Rolling back volatile network configs...');
