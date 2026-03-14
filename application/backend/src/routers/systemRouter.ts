@@ -958,7 +958,7 @@ export const systemRouter = trpc.router({
     })
     .input(z.void())
     .output(z.boolean())
-    .query(async function ({ input, ctx }) {
+    .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
       return await isRebootRequired();
     }),
