@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { stat } from 'node:fs/promises';
 
 const netPath = '/sys/class/net';
+const ovsVsctlTimeout = 5; // in seconds
 
 function isValidNetworkInterfaceName(iface: string) {
   return /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,15}$/.test(iface);
@@ -45,10 +46,19 @@ export async function networkInterfaceHasMaster(iface: string) {
 export async function getNetworkInterfaceOvsBridge(iface: string) {
   validateNetworkInterfaceName(iface);
 
-  const proc = Bun.spawn(['sudo', '/usr/bin/ovs-vsctl', 'port-to-br', iface], {
+  const proc = Bun.spawn(
+    [
+      'sudo',
+      '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
+      'port-to-br',
+      iface,
+    ],
+    {
     stderr: 'pipe',
     stdout: 'pipe',
-  });
+    }
+  );
   const { stdout } = await forwardProc2Fnc(proc, null, {
     returnFullStdout: true,
   });
@@ -89,6 +99,7 @@ export async function createSwitch(bridgeName: string) {
     [
       'sudo',
       '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
       '--',
       '--may-exist',
       'add-br',
@@ -115,6 +126,7 @@ export async function addInterfaceToSwitch(iface: string, bridgeName: string) {
     [
       'sudo',
       '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
       '--may-exist',
       'add-port',
       bridgeName,
@@ -153,6 +165,7 @@ export async function connectSwitches(bridgeA: string, bridgeB: string) {
     [
       'sudo',
       '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
       '--',
       '--may-exist',
       'add-port',
@@ -195,6 +208,7 @@ export async function disconnectSwitches(bridgeA: string, bridgeB: string) {
     [
       'sudo',
       '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
       '--',
       '--if-exists',
       'del-port',
@@ -222,6 +236,7 @@ export async function removeInterfaceFromSwitch(
     [
       'sudo',
       '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
       '--if-exists',
       'del-port',
       bridgeName,
@@ -236,8 +251,15 @@ export async function removeInterfaceFromSwitch(
 export async function removeSwitch(bridgeName: string) {
   validateNetworkInterfaceName(bridgeName);
 
+  try {
   const listProc = Bun.spawn(
-    ['sudo', '/usr/bin/ovs-vsctl', 'list-ports', bridgeName],
+      [
+        'sudo',
+        '/usr/bin/ovs-vsctl',
+        `--timeout=${ovsVsctlTimeout}`,
+        'list-ports',
+        bridgeName,
+      ],
     {
       stdout: 'pipe',
       stderr: 'pipe',
@@ -260,6 +282,7 @@ export async function removeSwitch(bridgeName: string) {
         [
           'sudo',
           '/usr/bin/ovs-vsctl',
+            `--timeout=${ovsVsctlTimeout}`,
           'get',
           'interface',
           port,
@@ -277,7 +300,13 @@ export async function removeSwitch(bridgeName: string) {
       if (peerPort) {
         // find the switch connected to the peer port.
         const partnerBridgeProc = Bun.spawn(
-          ['sudo', '/usr/bin/ovs-vsctl', 'port-to-br', peerPort],
+            [
+              'sudo',
+              '/usr/bin/ovs-vsctl',
+              `--timeout=${ovsVsctlTimeout}`,
+              'port-to-br',
+              peerPort,
+            ],
           { stdout: 'pipe', stderr: 'pipe' }
         );
         let partnerBridge = '';
@@ -296,6 +325,7 @@ export async function removeSwitch(bridgeName: string) {
           await Bun.spawn([
             'sudo',
             '/usr/bin/ovs-vsctl',
+              `--timeout=${ovsVsctlTimeout}`,
             '--if-exists',
             'del-port',
             partnerBridge,
@@ -310,10 +340,20 @@ export async function removeSwitch(bridgeName: string) {
       );
     }
   }
+  } catch (ex) {
+    console.error(ex);
+  }
 
   // Now we can finally delte the switch itself.
   const delProc = Bun.spawn(
-    ['sudo', '/usr/bin/ovs-vsctl', '--if-exists', 'del-br', bridgeName],
+    [
+      'sudo',
+      '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
+      '--if-exists',
+      'del-br',
+      bridgeName,
+    ],
     { stderr: 'pipe', stdout: 'pipe' }
   );
   await forwardProc2Fnc(delProc);
@@ -554,6 +594,7 @@ IPv6AcceptRA=no`
       [
         'sudo',
         '/usr/bin/ovs-vsctl',
+        `--timeout=${ovsVsctlTimeout}`,
         '--',
         '--may-exist',
         'add-br',
@@ -713,15 +754,15 @@ IPv6AcceptRA=no`
   }
 }
 
-export async function deleteBridge(bridgeName: string) {
-  await Bun.spawn([
-    'sudo',
-    '/usr/bin/ovs-vsctl',
-    '--if-exists',
-    'del-br',
-    bridgeName,
-  ]).exited;
-}
+// export async function deleteBridge(bridgeName: string) {
+//   await Bun.spawn([
+//     'sudo',
+//     '/usr/bin/ovs-vsctl',
+//     '--if-exists',
+//     'del-br',
+//     bridgeName,
+//   ]).exited;
+// }
 
 export async function rollbackSwitchForInterface(
   iface: string,
@@ -741,7 +782,8 @@ export async function rollbackSwitchForInterface(
 
   await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
 
-  deleteBridge(bridgeName);
+  //deleteBridge(bridgeName);
+  await removeSwitch(bridgeName);
 
   if (!options?.doNotRestoreName)
     try {
