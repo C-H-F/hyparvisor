@@ -5,7 +5,7 @@ import { rmdir, stat, unlink } from 'fs/promises';
 import { z } from 'zod';
 import { vmState } from './models/vm.js';
 import { listAllVirtualMachines } from './virshManager.js';
-import { deleteBridge } from './system/networkManager.js';
+import { removeSwitch } from './system/networkManager.js';
 
 const action = z.union([
   z.literal('cpu_usage'),
@@ -106,7 +106,7 @@ async function deleteTemporaryOvsBridges() {
   for (const temporaryBridge of temporaryBridges) {
     const bridgeName = temporaryBridge.key.slice('ovs-bridge://'.length);
     try {
-      await deleteBridge(bridgeName);
+      await removeSwitch(bridgeName);
       db.delete(temporaries)
         .where(eq(temporaries.key, temporaryBridge.key))
         .run();
