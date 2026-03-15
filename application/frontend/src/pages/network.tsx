@@ -1,16 +1,27 @@
 import StandardLayout from '@/components/layout/standard-layout';
+import MaterialProgress from '@/components/material-progress';
 import {
   Alert,
   AlertDescription,
   AlertTitle,
 } from '@/components/shadcn/ui/alert';
 import { Button } from '@/components/shadcn/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/shadcn/ui/dropdown-menu';
 import { Switch } from '@/components/shadcn/ui/switch';
 import { useAsyncEffect } from '@/lib/react-utils';
 import { Network } from '@/models';
 import { client } from '@/trpc-client';
 import {
   AlertCircleIcon,
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  ArrowRightLeftIcon,
+  EthernetPortIcon,
   NetworkIcon,
   PackageCheckIcon,
   PencilIcon,
@@ -18,15 +29,68 @@ import {
   PlusIcon,
   SquareIcon,
   Trash2Icon,
+  UnplugIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+type Interface = Awaited<
+  ReturnType<typeof client.system.listInterfaces.query>
+>[0];
+
 export function Networks() {
+  const [networkctlAvailable, setNetworkctlAvailable] = useState(true);
+  const [ovsAvailable, setOvsAvailable] = useState(true);
+  const [interfaces, setInterfaces] = useState(
+    [] as (Interface & { ignore?: boolean })[]
+  );
+  const [now, setNow] = useState(new Date());
+
   const [networks, setNetworks] = useState<Network[]>([]);
   useAsyncEffect(async () => {
+    setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    {
+      // Check for networkctl.
+      const available = await client.system.isCommandAvailable.query({
+        command: 'networkctl',
+      });
+      if (available !== null) setNetworkctlAvailable(available);
+    }
+    {
+      // Check for ovs-vsctl.
+      const available = await client.system.isCommandAvailable.query({
+        command: '/usr/bin/ovs-vsctl',
+      });
+      if (available !== null) setOvsAvailable(available);
+    }
+    setInterfaces(await client.system.listInterfaces.query());
     setNetworks(await client.vm.getNetworks.query());
   }, []);
+  useAsyncEffect(async () => {
+    // Look for interfaces that are going to be deleted and try to approve them
+    // automatically.
+    if (interfaces.some((i) => i.ignore)) return; // We are in a temporary state. Do not modify now.
+    let modification = false;
+    for (const iface of interfaces) {
+      if (!iface.delete) continue;
+      try {
+        client.system.persistSwitchForInterface.mutate({
+          iface: iface.name,
+        });
+        modification = true;
+      } catch (e) {
+        console.warn(`Could not confirm interface "${iface.name}.`, e);
+      }
+    }
+    // If some modifications happened reload everything. This could lead to a
+    // loop but since at least one modification succeeded the number of
+    // interfaces with a delete date at least decreased.
+    // Exit: number of interfaces to delete is 0 or no more interfaces are
+    // deletable.
+    if (modification) setInterfaces(await client.system.listInterfaces.query());
+  }, [interfaces]);
   return (
     <StandardLayout>
       <div className="mb-10">
@@ -38,23 +102,170 @@ export function Networks() {
         </Link>
       </div>
 
-      <Alert variant="destructive" className="mb-12">
-        <AlertCircleIcon className="pr-2" />
-        <a href="/system/features#openvswitch">
-          <Button className="float-right mb-8 ml-4">
-            <PackageCheckIcon className="mr-2 h-6 w-6" />
-            Set Up
-          </Button>
-        </a>
-        <AlertTitle>Open vSwitch not configured!</AlertTitle>
-        <AlertDescription>
-          Hyparvisor uses Open vSwitch for network administartion. Please set up
-          Open vSwitch. This can be done by pressing "Set Up" button.
-          Alternatively you can manually configure Open vSwitch. More
-          information about manual configuration can be found in our
-          documentation.
-        </AlertDescription>
-      </Alert>
+      {!networkctlAvailable && (
+        <Alert variant="destructive" className="mb-12">
+          <AlertCircleIcon className="pr-2" />
+          <AlertTitle>Systemd-Networkd required!</AlertTitle>
+          <AlertDescription>
+            Could not find 'networkctl' command on the server! Hyparvisor uses
+            networkctl to apply network changes.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {!ovsAvailable && (
+        <Alert variant="destructive" className="mb-12">
+          <AlertCircleIcon className="pr-2" />
+          <a href="/system/features#openvswitch">
+            <Button className="float-right mb-8 ml-4">
+              <PackageCheckIcon className="mr-2 h-6 w-6" />
+              Set Up
+            </Button>
+          </a>
+          <AlertTitle>Open vSwitch not configured!</AlertTitle>
+          <AlertDescription>
+            Hyparvisor uses Open vSwitch for network administartion. Please set
+            up Open vSwitch. This can be done by pressing "Set Up" button.
+            Alternatively you can manually configure Open vSwitch. More
+            information about manual configuration can be found in our
+            documentation.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {interfaces
+        .filter((x) => x.isPhysical)
+        .map((iface) => (
+          <div
+            className="mb-2 flex-row flex items-center flex-wrap"
+            key={iface.name}
+          >
+            <EthernetPortIcon className="inline-block w-6 h-6 mr-2 flex-shrink-0" />
+            <span className="flex-shrink-0">{iface.name}</span>
+            <ArrowRightIcon className="inline-block w-4 h-4 mx-2 flex-shrink-0" />
+            {iface.ovsSwitch ? (
+              iface.delete ? (
+                countdownMs(now, iface.delete) > 9.5 * 60 * 1000 ? (
+                  <MaterialProgress />
+                ) : (
+                  <Alert className="max-w-lg">
+                    <AlertTriangleIcon />
+                    <AlertTitle>Confirmation required!</AlertTitle>
+                    <AlertDescription>
+                      <p>
+                        Auto confirmation of your changes failed. The server
+                        probably got a new IP. Please access the server using
+                        its new address to confirm your changes. The
+                        confirmation itself happens automatically once the
+                        correct network page is opened.
+                      </p>
+                      <p className="text-center mt-5">
+                        This configuration will be reset in{' '}
+                        <strong>{countdown(now, iface.delete)}</strong>.
+                      </p>
+                    </AlertDescription>
+                  </Alert>
+                )
+              ) : (
+                <div className="inline-flex p-2 border-2 border-gray-500 rounded-xl flex-col gap-2 items-center">
+                  <div className="self-stretch">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          className="font-bold text-xs flex gap-2 w-full"
+                        >
+                          <ArrowRightLeftIcon className="w-4 h-4" />
+                          <span>{iface.ovsSwitch}</span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                        <DropdownMenuItem>
+                          <EthernetPortIcon className="mr-2" /> Add Port
+                        </DropdownMenuItem>
+                        <DropdownMenuItem>
+                          <Trash2Icon className="mr-2" /> Remove Switch
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                  <div className="flex items-center gap-4 flex-wrap">
+                    {['Host', 'eth0', 'eth1', 'eth2'].map((name, i) => (
+                      <DropdownMenu key={i}>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className="inline-flex flex-col items-center p-2 h-16"
+                          >
+                            <EthernetPortIcon className="w-6 h-6" />
+                            <span>{name}</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuItem>
+                            <UnplugIcon className="mr-2" /> Remove connection
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ))}
+                  </div>
+                </div>
+              )
+            ) : (
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  const deleteDate = new Date(Date.now() + 10 * 60 * 1000);
+                  setInterfaces([
+                    ...interfaces.filter((i) => i.name !== iface.name),
+                    {
+                      ...iface,
+                      ovsSwitch: iface + '-port',
+                      delete: deleteDate.toISOString(),
+                      ignore: true,
+                    },
+                  ]);
+
+                  // If we cut the connection we are currently using we will
+                  // trigger a timeout. Do not wait for more than a few seconds.
+                  const ac = new AbortController();
+                  const timeoutId = setTimeout(() => {
+                    ac.abort();
+                  }, 3000);
+                  try {
+                    await client.system.createSwitchForInterface.mutate(
+                      {
+                        iface: iface.name,
+                      },
+                      { signal: ac.signal }
+                    );
+                    clearTimeout(timeoutId);
+                  } catch (error: any) {
+                    if (error?.name === 'AbortError') {
+                      console.log(
+                        'Creating switch for interface timed out!',
+                        iface.name
+                      );
+                    } else console.error(error);
+                  }
+
+                  const interval = setInterval(async () => {
+                    try {
+                      const ifaces = await client.system.listInterfaces.query();
+                      setInterfaces(ifaces);
+                      clearInterval(interval);
+                      return;
+                    } catch {}
+                    if (Date.now() > +deleteDate) clearInterval(interval);
+                  }, 3000);
+                }}
+              >
+                <NetworkIcon className="mr-2" />
+                <span>Create Virtual Switch</span>
+              </Button>
+            )}
+          </div>
+        ))}
 
       {networks.length > 0 ? (
         <table>
@@ -152,4 +363,16 @@ export function Networks() {
       )}
     </StandardLayout>
   );
+}
+
+function countdownMs(now: Date, then: Date | string) {
+  if (typeof then === 'string') then = new Date(then);
+  const ms = +then - +now;
+  return ms;
+}
+function countdown(now: Date, then: Date | string) {
+  const ms = countdownMs(now, then);
+  const seconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  return (minutes % 60) + ':' + ('' + (seconds % 60)).padStart(2, '0');
 }
