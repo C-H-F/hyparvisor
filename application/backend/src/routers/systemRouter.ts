@@ -27,6 +27,7 @@ import {
   disconnectSwitches,
   isRebootRequired,
   listNetworkInterfaces,
+  listSwitches,
   persistSwitchForInterface,
   removeInterfaceFromSwitch,
   removeSwitch,
@@ -963,6 +964,43 @@ export const systemRouter = trpc.router({
       return await isRebootRequired();
     }),
   //#endregion rebootRequired
+  //#region listSwitches
+  listSwitches: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/network/listSwitches',
+        tags: ['network'],
+        summary:
+          'Returns a detailed list of all OVS bridges, their ports and links.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(
+      z.array(
+        z.object({
+          name: z.string(),
+          ports: z.array(
+            z.object({
+              name: z.string(),
+              interfaces: z.array(
+                z.object({
+                  name: z.string(),
+                  type: z.string(),
+                  peer: z.string().optional(),
+                })
+              ),
+            })
+          ),
+        })
+      )
+    )
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await listSwitches();
+    }),
+  //#endregion listSwitches
 });
 
 function regexAt(str: string, r: RegExp, index: number = 1) {

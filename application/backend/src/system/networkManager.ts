@@ -55,8 +55,8 @@ export async function getNetworkInterfaceOvsBridge(iface: string) {
       iface,
     ],
     {
-    stderr: 'pipe',
-    stdout: 'pipe',
+      stderr: 'pipe',
+      stdout: 'pipe',
     }
   );
   const { stdout } = await forwardProc2Fnc(proc, null, {
@@ -252,7 +252,7 @@ export async function removeSwitch(bridgeName: string) {
   validateNetworkInterfaceName(bridgeName);
 
   try {
-  const listProc = Bun.spawn(
+    const listProc = Bun.spawn(
       [
         'sudo',
         '/usr/bin/ovs-vsctl',
@@ -260,46 +260,46 @@ export async function removeSwitch(bridgeName: string) {
         'list-ports',
         bridgeName,
       ],
-    {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    }
-  );
-  const { stdout: output } = await forwardProc2Fnc(listProc, null, {
-    returnFullStdout: true,
-  });
-
-  const ports = output
-    .split('\n')
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0)
-    .filter((x) => x.startsWith('pa-') || x.startsWith('pb-'));
-
-  for (const port of ports) {
-    try {
-      // find the peer port our switch is connected to.
-      const peerProc = Bun.spawn(
-        [
-          'sudo',
-          '/usr/bin/ovs-vsctl',
-            `--timeout=${ovsVsctlTimeout}`,
-          'get',
-          'interface',
-          port,
-          'options:peer',
-        ],
-        { stdout: 'pipe', stderr: 'pipe' }
-      );
-      let peerPort = '';
       {
-        const { stdout } = await forwardProc2Fnc(peerProc, null, {
-          returnFullStdout: true,
-        });
-        peerPort = stdout.trim().replace(/"/g, '');
+        stdout: 'pipe',
+        stderr: 'pipe',
       }
-      if (peerPort) {
-        // find the switch connected to the peer port.
-        const partnerBridgeProc = Bun.spawn(
+    );
+    const { stdout: output } = await forwardProc2Fnc(listProc, null, {
+      returnFullStdout: true,
+    });
+
+    const ports = output
+      .split('\n')
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0)
+      .filter((x) => x.startsWith('pa-') || x.startsWith('pb-'));
+
+    for (const port of ports) {
+      try {
+        // find the peer port our switch is connected to.
+        const peerProc = Bun.spawn(
+          [
+            'sudo',
+            '/usr/bin/ovs-vsctl',
+            `--timeout=${ovsVsctlTimeout}`,
+            'get',
+            'interface',
+            port,
+            'options:peer',
+          ],
+          { stdout: 'pipe', stderr: 'pipe' }
+        );
+        let peerPort = '';
+        {
+          const { stdout } = await forwardProc2Fnc(peerProc, null, {
+            returnFullStdout: true,
+          });
+          peerPort = stdout.trim().replace(/"/g, '');
+        }
+        if (peerPort) {
+          // find the switch connected to the peer port.
+          const partnerBridgeProc = Bun.spawn(
             [
               'sudo',
               '/usr/bin/ovs-vsctl',
@@ -307,39 +307,39 @@ export async function removeSwitch(bridgeName: string) {
               'port-to-br',
               peerPort,
             ],
-          { stdout: 'pipe', stderr: 'pipe' }
-        );
-        let partnerBridge = '';
-        {
-          const { stdout } = await forwardProc2Fnc(partnerBridgeProc, null, {
-            returnFullStdout: true,
-          });
-          partnerBridge = stdout.trim();
-        }
-
-        if (partnerBridge) {
-          console.log(
-            `Cleaning up patch link: ${bridgeName}:${port} <-> ${partnerBridge}:${peerPort}`
+            { stdout: 'pipe', stderr: 'pipe' }
           );
-          // Delete the port on the partner switch
-          await Bun.spawn([
-            'sudo',
-            '/usr/bin/ovs-vsctl',
+          let partnerBridge = '';
+          {
+            const { stdout } = await forwardProc2Fnc(partnerBridgeProc, null, {
+              returnFullStdout: true,
+            });
+            partnerBridge = stdout.trim();
+          }
+
+          if (partnerBridge) {
+            console.log(
+              `Cleaning up patch link: ${bridgeName}:${port} <-> ${partnerBridge}:${peerPort}`
+            );
+            // Delete the port on the partner switch
+            await Bun.spawn([
+              'sudo',
+              '/usr/bin/ovs-vsctl',
               `--timeout=${ovsVsctlTimeout}`,
-            '--if-exists',
-            'del-port',
-            partnerBridge,
-            peerPort,
-          ]).exited;
+              '--if-exists',
+              'del-port',
+              partnerBridge,
+              peerPort,
+            ]).exited;
+          }
         }
+      } catch (ex) {
+        console.error(
+          `Failed to clean up peer link for port ${port} on bridge ${bridgeName}:`,
+          ex
+        );
       }
-    } catch (ex) {
-      console.error(
-        `Failed to clean up peer link for port ${port} on bridge ${bridgeName}:`,
-        ex
-      );
     }
-  }
   } catch (ex) {
     console.error(ex);
   }
@@ -809,6 +809,122 @@ export async function persistSwitchForInterface(iface: string) {
   await data.persist();
   data.cb?.(iface, 'persisted');
   delete switchForInterfaceWatchdogs[iface];
+}
+
+type VirtualSwitch = {
+  name: string;
+  ports: {
+    name: string;
+    interfaces: {
+      name: string;
+      type: string;
+      peer?: string;
+    }[];
+  }[];
+};
+export async function listSwitches() {
+  try {
+    const proc = Bun.spawn([
+      'sudo',
+      '/usr/bin/ovs-vsctl',
+      `--timeout=${ovsVsctlTimeout}`,
+      '--format=json',
+      'list',
+      'Bridge',
+    ]);
+    const rawRes = await new Response(proc.stdout).text();
+    if (!rawRes.trim()) return [];
+
+    const parsed = JSON.parse(rawRes);
+    const data = parsed.data;
+    const headings = parsed.headings as string[];
+
+    const nameIdx = headings.indexOf('name');
+    const portsIdx = headings.indexOf('ports');
+
+    const switches: VirtualSwitch[] = [];
+
+    for (const row of data) {
+      const bridgeName = row[nameIdx];
+      // OVS represents UUIDs and sets in a special [type, value] format
+      const portIds = Array.isArray(row[portsIdx]) ? row[portsIdx][1] : [];
+
+      const ports = await Promise.all(
+        (Array.isArray(portIds) ? portIds : [portIds]).map(
+          async (portUuid: string) => {
+            return await getPortDetails(portUuid);
+          }
+        )
+      );
+
+      switches.push({
+        name: bridgeName,
+        ports: ports.filter((p) => p !== null) as any,
+      });
+    }
+
+    return switches;
+  } catch (error) {
+    console.error('[NetworkManager] Failed to list switches:', error);
+    throw new Error('Could not fetch OVS topology');
+  }
+}
+async function getPortDetails(uuid: string) {
+  const proc = Bun.spawn([
+    'sudo',
+    '/usr/bin/ovs-vsctl',
+    `--timeout=${ovsVsctlTimeout}`,
+    '--format=json',
+    'list',
+    'Port',
+    uuid,
+  ]);
+
+  const output = JSON.parse(await new Response(proc.stdout).text());
+  const data = output.data[0];
+  const headings = output.headings;
+
+  const name = data[headings.indexOf('name')];
+  const ifaceIds = data[headings.indexOf('interfaces')][1];
+
+  const interfaces = await Promise.all(
+    (Array.isArray(ifaceIds) ? ifaceIds : [ifaceIds]).map(
+      async (ifaceUuid: string) => {
+        return await getInterfaceDetails(ifaceUuid);
+      }
+    )
+  );
+
+  return { name, interfaces };
+}
+
+async function getInterfaceDetails(uuid: string) {
+  const proc = Bun.spawn([
+    'sudo',
+    '/usr/bin/ovs-vsctl',
+    `--timeout=${ovsVsctlTimeout}`,
+    '--format=json',
+    'list',
+    'Interface',
+    uuid,
+  ]);
+
+  const output = JSON.parse(await new Response(proc.stdout).text());
+  const data = output.data[0];
+  const headings = output.headings;
+
+  const name = data[headings.indexOf('name')];
+  const type = data[headings.indexOf('type')];
+  const options = data[headings.indexOf('options')][1];
+
+  // Find peer if it's a patch port
+  let peer: string | undefined = undefined;
+  if (type === 'patch') {
+    const peerOption = options.find((opt: any) => opt[0] === 'peer');
+    if (peerOption) peer = peerOption[1];
+  }
+
+  return { name, type, peer };
 }
 
 export async function isRebootRequired() {
