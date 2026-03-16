@@ -978,23 +978,23 @@ export const systemRouter = trpc.router({
     })
     .input(z.void())
     .output(
-      z.array(
-        z.object({
+      z
+        .object({
           name: z.string(),
-          ports: z.array(
-            z.object({
+          ports: z
+            .object({
               name: z.string(),
-              interfaces: z.array(
-                z.object({
+              interfaces: z
+                .object({
                   name: z.string(),
                   type: z.string(),
                   peer: z.string().optional(),
                 })
-              ),
+                .array(),
             })
-          ),
+            .array(),
         })
-      )
+        .array()
     )
     .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);

@@ -847,16 +847,18 @@ export async function listSwitches() {
     for (const row of data) {
       const bridgeName = row[nameIdx];
       // OVS represents UUIDs and sets in a special [type, value] format
+
       const portIds = Array.isArray(row[portsIdx]) ? row[portsIdx][1] : [];
 
       const ports = await Promise.all(
         (Array.isArray(portIds) ? portIds : [portIds]).map(
-          async (portUuid: string) => {
+          async (portUuid: [string, string] | string) => {
+            if (Array.isArray(portUuid))
+              return await getPortDetails(portUuid[1]);
             return await getPortDetails(portUuid);
           }
         )
       );
-
       switches.push({
         name: bridgeName,
         ports: ports.filter((p) => p !== null) as any,
@@ -866,7 +868,7 @@ export async function listSwitches() {
     return switches;
   } catch (error) {
     console.error('[NetworkManager] Failed to list switches:', error);
-    throw new Error('Could not fetch OVS topology');
+    throw new Error('Could not fetch OVS topology ' + error);
   }
 }
 async function getPortDetails(uuid: string) {
@@ -880,7 +882,10 @@ async function getPortDetails(uuid: string) {
     uuid,
   ]);
 
-  const output = JSON.parse(await new Response(proc.stdout).text());
+  const rawRes = await new Response(proc.stdout).text();
+  if (rawRes.trim() === '') return { name: uuid + '', interfaces: [] };
+  const output = JSON.parse(rawRes);
+
   const data = output.data[0];
   const headings = output.headings;
 
@@ -894,7 +899,6 @@ async function getPortDetails(uuid: string) {
       }
     )
   );
-
   return { name, interfaces };
 }
 
