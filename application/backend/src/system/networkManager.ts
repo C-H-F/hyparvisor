@@ -393,9 +393,8 @@ function getTemporaryNetworkPaths(iface: string) {
   const ifaceName = iface + '-port';
   const bridgeName = iface;
   const ifaceConfigPath = `/run/systemd/network/00-ignore-${ifaceName}.network`;
-  const ifaceLinkPath = `/run/systemd/network/10-rename-${iface}.link`;
   const bridgeConfigPath = `/run/systemd/network/00-ovs-${bridgeName}.network`;
-  return { ifaceConfigPath, ifaceLinkPath, bridgeConfigPath };
+  return { ifaceConfigPath, bridgeConfigPath };
 }
 
 type CreateSwitchForInterfaceCb = (
@@ -424,13 +423,16 @@ function getSwitchDeleteTime(iface: string) {
   if (!(iface in switchForInterfaceWatchdogs)) return null;
   return switchForInterfaceWatchdogs[iface].deleteTime;
 }
+function bridgeNameForIface(iface: string) {
+  return 'br-' + iface;
+}
 export async function createSwitchForInterface(
   iface: string,
   cb?: CreateSwitchForInterfaceCb
 ) {
   validateNetworkInterfaceName(iface);
-  const ifaceName = iface + '-port';
-  const bridgeName = iface;
+  const ifaceName = iface;
+  const bridgeName = bridgeNameForIface(iface);
   validateNetworkInterfaceName(bridgeName);
   if (!(await networkInterfaceIsPhysical(iface))) {
     throw new Error(
@@ -476,11 +478,10 @@ export async function createSwitchForInterface(
     throw new Error(`Could not determine active network profile for ${iface}`);
   }
 
-  const { ifaceConfigPath, ifaceLinkPath, bridgeConfigPath } =
-    getTemporaryNetworkPaths(iface);
+  const { ifaceConfigPath, bridgeConfigPath } = getTemporaryNetworkPaths(iface);
 
-  let interfaceRenamed = false;
   let interfaceDown = false;
+  // let ipv6Disabled = false;
 
   cb?.(iface, 'creating');
   try {
@@ -503,16 +504,6 @@ ActivationPolicy=up
 DHCP=no
 IPv6AcceptRA=no
 LinkLocalAddressing=no
-`
-      // Create .link file to rename eth0 to eth0-port.
-    );
-    await rootWrite(
-      ifaceLinkPath,
-      `[Match]
-MACAddress=${macAddress}
-
-[Link]
-Name=${ifaceName}
 `
     );
 
@@ -561,32 +552,14 @@ IPv6AcceptRA=no`
       }
     }
 
-    // Avoid eth0-port from being renamed back to eth0 by applying
-    // the already written link.
     await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
-
-    {
-      // Rename the interface to ${iface}-port.
-      const proc = Bun.spawn(
-        ['sudo', 'ip', 'link', 'set', iface, 'name', ifaceName],
-        {
-          stderr: 'pipe',
-        }
-      );
-      if ((await proc.exited) !== 0) {
-        const err = await new Response(proc.stderr).text();
-        throw new Error(`Renaming interface failed: ${err}`);
-      }
-    }
-    interfaceRenamed = true;
-
-    // Kills IPv6 entirely on the physical port to prevent routing conflicts
-    await Bun.spawn([
-      'sudo',
-      'sysctl',
-      '-w',
-      `net.ipv6.conf.${ifaceName}.disable_ipv6=1`,
-    ]).exited;
+    // // Kills IPv6 entirely on the physical port to prevent routing conflicts
+    // await Bun.spawn([
+    //   'sudo',
+    //   'sysctl',
+    //   '-w',
+    //   `net.ipv6.conf.${ifaceName}.disable_ipv6=1`,
+    // ]).exited;
 
     // Create the OVS topology (Atomic execution)
     // We setup the L2 structure BEFORE we tell networkd to reload
@@ -673,7 +646,6 @@ IPv6AcceptRA=no`
       persist: async () => {
         const etcDir = '/etc/systemd/network';
         const etcIfaceConfigPath = `${etcDir}/00-ignore-${ifaceName}.network`;
-        const etcIfaceLinkPath = `${etcDir}/10-rename-${iface}.link`;
         const etcBridgeConfigPath = `${etcDir}/00-ovs-${bridgeName}.network`;
 
         const secureInstall = async (
@@ -719,7 +691,6 @@ IPv6AcceptRA=no`
         try {
           // Safely move all three configs to permanent storage
           await secureInstall(ifaceConfigPath, etcIfaceConfigPath);
-          await secureInstall(ifaceLinkPath, etcIfaceLinkPath);
           await secureInstall(
             bridgeConfigWithoutRequestIP,
             etcBridgeConfigPath,
@@ -728,7 +699,6 @@ IPv6AcceptRA=no`
 
           // Clean up the volatile /run directory
           await rootUnlink(ifaceConfigPath).catch(() => {});
-          await rootUnlink(ifaceLinkPath).catch(() => {});
           await rootUnlink(bridgeConfigPath).catch(() => {});
 
           console.log(
@@ -746,7 +716,6 @@ IPv6AcceptRA=no`
 
     cb?.(iface, 'failing');
     await rollbackSwitchForInterface(iface, {
-      doNotRestoreName: !interfaceRenamed,
       doNotPutBackUp: !interfaceDown,
     });
     cb?.(iface, 'failed');
@@ -754,43 +723,23 @@ IPv6AcceptRA=no`
   }
 }
 
-// export async function deleteBridge(bridgeName: string) {
-//   await Bun.spawn([
-//     'sudo',
-//     '/usr/bin/ovs-vsctl',
-//     '--if-exists',
-//     'del-br',
-//     bridgeName,
-//   ]).exited;
-// }
-
 export async function rollbackSwitchForInterface(
   iface: string,
-  options?: { doNotRestoreName: boolean; doNotPutBackUp: boolean }
+  options?: { doNotPutBackUp: boolean }
 ) {
   validateNetworkInterfaceName(iface);
-  const ifaceName = iface + '-port';
-  const bridgeName = iface;
+  const bridgeName = bridgeNameForIface(iface);
   validateNetworkInterfaceName(bridgeName);
 
-  const { ifaceConfigPath, ifaceLinkPath, bridgeConfigPath } =
-    getTemporaryNetworkPaths(iface);
+  const { ifaceConfigPath, bridgeConfigPath } = getTemporaryNetworkPaths(iface);
 
   await rootUnlink(ifaceConfigPath).catch(() => {});
-  await rootUnlink(ifaceLinkPath).catch(() => {});
   await rootUnlink(bridgeConfigPath).catch(() => {});
 
   await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
 
   //deleteBridge(bridgeName);
   await removeSwitch(bridgeName);
-
-  if (!options?.doNotRestoreName)
-    try {
-      await Bun.spawn(['sudo', 'ip', 'link', 'set', ifaceName, 'down']).exited;
-      await Bun.spawn(['sudo', 'ip', 'link', 'set', ifaceName, 'name', iface])
-        .exited;
-    } catch {}
 
   if (!options?.doNotPutBackUp)
     try {
