@@ -444,24 +444,29 @@ export async function createSwitchForInterface(
   validateNetworkInterfaceName(iface);
   const ifaceName = iface;
   const bridgeName = bridgeNameForIface(iface);
+
+  console.log(`Creating switch "${bridgeName}" for interface "${ifaceName}"`);
+
   validateNetworkInterfaceName(bridgeName);
   if (!(await networkInterfaceIsPhysical(iface))) {
-    throw new Error(
-      `Interface ${iface} is not a physical device or already part of a switch.`
-    );
+    const msg = `Interface ${iface} is not a physical device or already part of a switch.`;
+    console.error(msg);
+    throw new Error(msg);
   }
 
   // Collect information about network interface.
   const ipData = await spawnForJson(['ip', '-j', 'addr', 'show', 'dev', iface]);
   if (!ipData || ipData.length === 0) {
-    throw new Error(`Interface ${iface} does not exist or returned no data.`);
+    const msg = `Interface ${iface} does not exist or returned no data.`;
+    console.error(msg);
+    throw new Error(msg);
   }
 
   const ifaceInfo = ipData[0];
   if (ifaceInfo.link_type !== 'ether') {
-    throw new Error(
-      `Interface ${iface} is of type '${ifaceInfo.link_type}'. OVS requires 'ether'.`
-    );
+    const msg = `Interface ${iface} is of type '${ifaceInfo.link_type}'. OVS requires 'ether'.`;
+    console.error(msg);
+    throw new Error(msg);
   }
   const macAddress = ifaceInfo.address ?? '';
 
