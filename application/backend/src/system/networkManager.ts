@@ -887,13 +887,12 @@ export async function isRebootRequired() {
     const moduleDir = `/usr/lib/modules/${runningKernel}`;
     try {
       await stat(`/usr/lib/modules/${runningKernel}`);
-      return false;
     } catch (err: any) {
       if (err.code === 'ENOENT') return true;
       throw err;
     }
 
-    const pacmanProc = Bun.spawn(['pacman', '-Qo', moduleDir], {
+    const pacmanProc = Bun.spawn(['sudo', 'pacman', '-Qo', moduleDir], {
       stdout: 'ignore',
       stderr: 'ignore',
     });
