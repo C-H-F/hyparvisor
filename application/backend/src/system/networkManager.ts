@@ -389,12 +389,23 @@ async function rootUnlink(filePath: string) {
   await Bun.spawn(['sudo', 'rm', '-f', filePath]).exited;
 }
 
-function getTemporaryNetworkPaths(iface: string) {
-  const ifaceName = iface + '-port';
-  const bridgeName = iface;
-  const ifaceConfigPath = `/run/systemd/network/00-ignore-${ifaceName}.network`;
-  const bridgeConfigPath = `/run/systemd/network/00-ovs-${bridgeName}.network`;
+function getNetworkPaths(
+  iface: string,
+  dir: '/run/systemd/network' | '/etc/systemd/network'
+) {
+  const ifaceName = iface;
+  const bridgeName = 'br-' + iface;
+  // Used to disable IP assignments for the physical interface.
+  const ifaceConfigPath = `${dir}/00-ovs-${ifaceName}.network`;
+  // Used to configure the OVS bridge.
+  const bridgeConfigPath = `${dir}/00-ovs-${bridgeName}.network`;
   return { ifaceConfigPath, bridgeConfigPath };
+}
+function getTemporaryNetworkPaths(iface: string) {
+  return getNetworkPaths(iface, '/run/systemd/network');
+}
+function getPeristentNetworkPaths(iface: string) {
+  return getNetworkPaths(iface, '/etc/systemd/network');
 }
 
 type CreateSwitchForInterfaceCb = (
@@ -552,15 +563,6 @@ IPv6AcceptRA=no`
       }
     }
 
-    await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
-    // // Kills IPv6 entirely on the physical port to prevent routing conflicts
-    // await Bun.spawn([
-    //   'sudo',
-    //   'sysctl',
-    //   '-w',
-    //   `net.ipv6.conf.${ifaceName}.disable_ipv6=1`,
-    // ]).exited;
-
     // Create the OVS topology (Atomic execution)
     // We setup the L2 structure BEFORE we tell networkd to reload
     const ovsProc = Bun.spawn(
@@ -644,9 +646,10 @@ IPv6AcceptRA=no`
       }, secondsToDelete),
       cb,
       persist: async () => {
-        const etcDir = '/etc/systemd/network';
-        const etcIfaceConfigPath = `${etcDir}/00-ignore-${ifaceName}.network`;
-        const etcBridgeConfigPath = `${etcDir}/00-ovs-${bridgeName}.network`;
+        const {
+          ifaceConfigPath: etcIfaceConfigPath,
+          bridgeConfigPath: etcBridgeConfigPath,
+        } = getPeristentNetworkPaths(iface);
 
         const secureInstall = async (
           source: string,
@@ -735,8 +738,6 @@ export async function rollbackSwitchForInterface(
 
   await rootUnlink(ifaceConfigPath).catch(() => {});
   await rootUnlink(bridgeConfigPath).catch(() => {});
-
-  await Bun.spawn(['sudo', 'udevadm', 'control', '--reload']).exited;
 
   //deleteBridge(bridgeName);
   await removeSwitch(bridgeName);
