@@ -388,13 +388,15 @@ async function rootWrite(filePath: string, content: string) {
 async function rootUnlink(filePath: string) {
   await Bun.spawn(['sudo', 'rm', '-f', filePath]).exited;
 }
-
+function bridgeNameForIface(iface: string) {
+  return 'br-' + iface;
+}
 function getNetworkPaths(
   iface: string,
   dir: '/run/systemd/network' | '/etc/systemd/network'
 ) {
   const ifaceName = iface;
-  const bridgeName = 'br-' + iface;
+  const bridgeName = bridgeNameForIface(iface);
   // Used to disable IP assignments for the physical interface.
   const ifaceConfigPath = `${dir}/00-ovs-${ifaceName}.network`;
   // Used to configure the OVS bridge.
@@ -433,9 +435,6 @@ const switchForInterfaceWatchdogs = {} as Record<
 function getSwitchDeleteTime(iface: string) {
   if (!(iface in switchForInterfaceWatchdogs)) return null;
   return switchForInterfaceWatchdogs[iface].deleteTime;
-}
-function bridgeNameForIface(iface: string) {
-  return 'br-' + iface;
 }
 export async function createSwitchForInterface(
   iface: string,
@@ -499,7 +498,11 @@ export async function createSwitchForInterface(
   let interfaceDown = false;
   // let ipv6Disabled = false;
 
-  cb?.(iface, 'creating');
+  try {
+    cb?.(iface, 'creating');
+  } catch (err) {
+    console.error('Error in callback: ', err);
+  }
   try {
     const ifaceConfig = await readFile(nwFile, 'utf-8');
 
@@ -631,7 +634,11 @@ IPv6AcceptRA=no`
 
     // No startup of ifaceName. networkctl does it because of ActivationPolicy=up
 
-    cb?.(iface, 'created');
+    try {
+      cb?.(iface, 'created');
+    } catch (err) {
+      console.error('Error in callback: ', err);
+    }
     console.log(
       `Successfully migrated ${iface} to ${bridgeName} via systemd-networkd.`
     );
@@ -644,9 +651,17 @@ IPv6AcceptRA=no`
     const secondsToDelete = 10 * 60 * 1000;
     switchForInterfaceWatchdogs[iface] = {
       timeout: setTimeout(async () => {
-        cb?.(iface, 'reverting');
+        try {
+          cb?.(iface, 'reverting');
+        } catch (err) {
+          console.error('Error in callback: ', err);
+        }
         await rollbackSwitchForInterface(iface).catch(() => {});
-        cb?.(iface, 'reverted');
+        try {
+          cb?.(iface, 'reverted');
+        } catch (err) {
+          console.error('Error in callback: ', err);
+        }
         delete switchForInterfaceWatchdogs[iface];
       }, secondsToDelete),
       cb,
@@ -722,11 +737,19 @@ IPv6AcceptRA=no`
   } catch (error) {
     console.log('Migration failed. Rolling back volatile network configs...');
 
-    cb?.(iface, 'failing');
+    try {
+      cb?.(iface, 'failing');
+    } catch (err) {
+      console.error('Error in callback: ', err);
+    }
     await rollbackSwitchForInterface(iface, {
       doNotPutBackUp: !interfaceDown,
     });
-    cb?.(iface, 'failed');
+    try {
+      cb?.(iface, 'failed');
+    } catch (err) {
+      console.error('Error in callback: ', err);
+    }
     throw error;
   }
 }
