@@ -16,22 +16,13 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip link set *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ip addr flush dev *
 
 # Volatile configurations
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/00-ignore-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/10-rename-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /run/systemd/network/00-ovs-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /run/systemd/network/00-ignore-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /run/systemd/network/10-rename-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /run/systemd/network/00-ovs-*
 
 # Network configuration persistency
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /etc/systemd/network/00-ovs-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/cp /run/systemd/network/00-ignore-* /etc/systemd/network/00-ignore-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/cp /run/systemd/network/10-rename-* /etc/systemd/network/10-rename-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/cp /run/systemd/network/00-ovs-* /etc/systemd/network/00-ovs-*
 
 # Network configuration persistency permissions
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chown root\:root /etc/systemd/network/00-ignore-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chown root\:root /etc/systemd/network/10-rename-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chown root\:root /etc/systemd/network/00-ovs-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/00-ignore-*
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/10-rename-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/00-ovs-*
