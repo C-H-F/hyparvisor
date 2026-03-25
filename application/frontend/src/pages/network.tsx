@@ -10,18 +10,25 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/shadcn/ui/dropdown-menu';
 import { Switch } from '@/components/shadcn/ui/switch';
 import { useAsyncEffect } from '@/lib/react-utils';
 import { Network } from '@/models';
 import { client } from '@/trpc-client';
+import { set } from 'date-fns';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
-  ArrowRightIcon,
+  ArrowLeftRightIcon,
   ArrowRightLeftIcon,
+  ChevronsLeftRightEllipsisIcon,
   EthernetPortIcon,
+  LinkIcon,
   NetworkIcon,
   PackageCheckIcon,
   PencilIcon,
@@ -38,17 +45,25 @@ type Interface = Awaited<
   ReturnType<typeof client.system.listInterfaces.query>
 >[0];
 
+type Switch = {
+  name: string;
+  alias?: string | null;
+  ports: string[];
+  interface: Interface | null;
+};
+
 export function Networks() {
   const [networkctlAvailable, setNetworkctlAvailable] = useState(true);
   const [ovsAvailable, setOvsAvailable] = useState(true);
   const [interfaces, setInterfaces] = useState(
     [] as (Interface & { ignore?: boolean })[]
   );
+  const [switches, setSwitches] = useState<Switch[]>([]);
   const [now, setNow] = useState(new Date());
 
   const [networks, setNetworks] = useState<Network[]>([]);
   useAsyncEffect(async () => {
-    setInterval(() => {
+    const interval = setInterval(() => {
       setNow(new Date());
     }, 1000);
     {
@@ -65,8 +80,11 @@ export function Networks() {
       });
       if (available !== null) setOvsAvailable(available);
     }
-    setInterfaces(await client.system.listInterfaces.query());
     setNetworks(await client.vm.getNetworks.query());
+
+    await refreshSwitchesAndInterfaces();
+
+    return () => clearInterval(interval);
   }, []);
   useAsyncEffect(async () => {
     // Look for interfaces that are going to be deleted and try to approve them
@@ -93,13 +111,26 @@ export function Networks() {
   }, [interfaces]);
   return (
     <StandardLayout>
-      <div className="mb-10">
-        <Link to="edit/0" className="absolute top-24">
+      <div className="mb-10 bsolute top-24 flex gap-4">
+        <Link to="edit/0">
           <Button variant="secondary">
             <PlusIcon className="mr-2 h-4 w-4" />
             <span>Add Virtual Network</span>
           </Button>
         </Link>
+
+        <Button
+          variant="secondary"
+          onClick={async () => {
+            await client.system.createSwitch.mutate({
+              bridgeName: getNextVSwitchName(),
+            });
+            await refreshSwitchesAndInterfaces();
+          }}
+        >
+          <PlusIcon className="mr-2 h-4 w-4" />
+          <span>Add Virtual Switch</span>
+        </Button>
       </div>
 
       {!networkctlAvailable && (
@@ -135,14 +166,15 @@ export function Networks() {
 
       {interfaces
         .filter((x) => x.isPhysical)
+        .sort((a, b) => a.name.localeCompare(b.name))
         .map((iface) => (
           <div
             className="mb-2 flex-row flex items-center flex-wrap"
             key={iface.name}
           >
-            <EthernetPortIcon className="inline-block w-6 h-6 mr-2 flex-shrink-0" />
+            <ChevronsLeftRightEllipsisIcon className="inline-block w-6 h-6 mr-2 flex-shrink-0" />
             <span className="flex-shrink-0">{iface.name}</span>
-            <ArrowRightIcon className="inline-block w-4 h-4 mx-2 flex-shrink-0" />
+            <LinkIcon className="inline-block w-4 h-4 mx-2 flex-shrink-0" />
             {iface.ovsSwitch ? (
               iface.delete ? (
                 countdownMs(now, iface.delete) > 9.5 * 60 * 1000 ? (
@@ -167,49 +199,20 @@ export function Networks() {
                   </Alert>
                 )
               ) : (
-                <div className="inline-flex p-2 border-2 border-gray-500 rounded-xl flex-col gap-2 items-center">
-                  <div className="self-stretch">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          className="font-bold text-xs flex gap-2 w-full"
-                        >
-                          <ArrowRightLeftIcon className="w-4 h-4" />
-                          <span>{iface.ovsSwitch}</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        <DropdownMenuItem>
-                          <EthernetPortIcon className="mr-2" /> Add Port
-                        </DropdownMenuItem>
-                        <DropdownMenuItem>
-                          <Trash2Icon className="mr-2" /> Remove Switch
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                  <div className="flex items-center gap-4 flex-wrap">
-                    {['Host', 'eth0', 'eth1', 'eth2'].map((name, i) => (
-                      <DropdownMenu key={i}>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="outline"
-                            className="inline-flex flex-col items-center p-2 h-16"
-                          >
-                            <EthernetPortIcon className="w-6 h-6" />
-                            <span>{name}</span>
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent>
-                          <DropdownMenuItem>
-                            <UnplugIcon className="mr-2" /> Remove connection
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ))}
-                  </div>
-                </div>
+                (() => {
+                  const vSwitch = switches.find(
+                    (s) => s.name === iface.ovsSwitch
+                  );
+                  return (
+                    <VSwitch
+                      key={vSwitch?.name}
+                      vSwitch={vSwitch}
+                      onRefresh={refreshSwitchesAndInterfaces}
+                      switches={switches}
+                      setSwitches={setSwitches}
+                    />
+                  );
+                })()
               )
             ) : (
               <Button
@@ -266,6 +269,20 @@ export function Networks() {
             )}
           </div>
         ))}
+      <div className="flex gap-4 flex-wrap">
+        {switches
+          .filter((s) => !interfaces.some((i) => i.ovsSwitch === s.name))
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((sw) => (
+            <VSwitch
+              key={sw.name}
+              vSwitch={sw}
+              onRefresh={refreshSwitchesAndInterfaces}
+              switches={switches}
+              setSwitches={setSwitches}
+            />
+          ))}
+      </div>
 
       {networks.length > 0 ? (
         <table>
@@ -363,6 +380,225 @@ export function Networks() {
       )}
     </StandardLayout>
   );
+  function getNextVSwitchName() {
+    for (let i = 1; ; i++) {
+      const name = 'br-sw' + i;
+      if (!switches.some((s) => s.name === name)) return name;
+    }
+  }
+  async function refreshSwitchesAndInterfaces() {
+    console.log('REFRESH');
+    const serverInterfaces = await client.system.listInterfaces.query();
+    setInterfaces(await client.system.listInterfaces.query());
+    const serverSwitches = await client.system.listSwitches.query();
+    const switches = [] as Switch[];
+    for (const sw of serverSwitches) {
+      switches.push({
+        name: sw.name,
+        ports: sw.ports.map((p) => p.name),
+        interface:
+          serverInterfaces.find((i) => i.ovsSwitch === sw.name) ?? null,
+        alias: null,
+      });
+    }
+    setSwitches(switches);
+  }
+}
+
+type VSwitchProps = {
+  vSwitch?: Switch;
+  onRefresh?: () => void;
+  switches?: Switch[];
+  setSwitches?: (switches: Switch[]) => void;
+};
+function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
+  return (
+    <div className="inline-flex p-2 border-2 border-gray-500 rounded-xl flex-col gap-2 items-center">
+      <div className="self-stretch">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              className="font-bold text-xs flex gap-2 w-full"
+            >
+              <ArrowRightLeftIcon className="w-4 h-4" />
+              <span>{vSwitch?.alias || vSwitch?.name + ''}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <EthernetPortIcon className="mr-2" /> Add Port
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuSubContent>
+                  {(switches ?? ([] as Switch[]))
+                    .filter((s) => s.name !== vSwitch?.name)
+                    .map((s) => (
+                      <DropdownMenuItem
+                        key={s.name}
+                        onClick={async () => {
+                          if (!vSwitch) return;
+                          if (setSwitches) {
+                            const tempSwitches = [
+                              ...(switches ?? ([] as Switch[])).map((sw) => {
+                                if (sw.name === vSwitch.name) {
+                                  return {
+                                    ...sw,
+                                    ports: [...sw.ports, 'creating...'],
+                                  };
+                                }
+                                if (sw.name === s.name) {
+                                  return {
+                                    ...sw,
+                                    ports: [...sw.ports, 'creating...'],
+                                  };
+                                }
+                                return sw;
+                              }),
+                            ];
+                            setSwitches(tempSwitches);
+                          }
+
+                          await client.system.connectSwitches.mutate({
+                            bridgeA: vSwitch.name,
+                            bridgeB: s.name,
+                          });
+                          if (onRefresh) onRefresh();
+                        }}
+                      >
+                        <ArrowLeftRightIcon className="mr-2" /> {s.name}
+                      </DropdownMenuItem>
+                    ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
+            <DropdownMenuItem
+              onClick={async () => {
+                if (!vSwitch) return;
+                if (vSwitch.interface) {
+                  alert('Deleting an interface switch is not implemented yet!');
+                  return;
+                }
+                await client.system.removeSwitch.mutate({
+                  bridgeName: vSwitch.name,
+                });
+                if (onRefresh) onRefresh();
+              }}
+            >
+              <Trash2Icon className="mr-2" /> Remove Switch
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="flex items-center gap-4 flex-wrap">
+        {(vSwitch?.ports ?? [])
+          .filter((p) => p !== vSwitch?.name)
+          .map((name, i) => (
+            <DropdownMenu key={i}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="inline-flex flex-col items-center p-2 h-16"
+                  disabled={name.indexOf('.') >= 0}
+                >
+                  <EthernetPortIcon className="w-6 h-6" />
+                  <span>
+                    {getSwitchAliasOrName(
+                      getOppositePort(name, switches ?? []).switch
+                    ) ?? name}
+                  </span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem
+                  disabled={vSwitch?.interface?.name === name}
+                  onClick={async () => {
+                    if (!vSwitch) return;
+                    if (vSwitch.interface?.name === name) {
+                      alert('Can not delete interface port!');
+                      return;
+                    }
+
+                    const { switch: oppositeSwitch, port: oppositePort } =
+                      getOppositePort(name, switches ?? []);
+
+                    if (setSwitches) {
+                      const tempSwitches = [
+                        ...(switches ?? ([] as Switch[])).map((s) => {
+                          if (s.name === vSwitch.name) {
+                            return {
+                              ...s,
+                              ports: [
+                                ...s.ports.filter((p) => p !== name),
+                                'removing...',
+                              ],
+                            };
+                          }
+                          if (
+                            oppositeSwitch &&
+                            s.name === oppositeSwitch.name
+                          ) {
+                            return {
+                              ...s,
+                              ports: [
+                                ...s.ports.filter((p) => p !== oppositePort),
+                                'removing...',
+                              ],
+                            };
+                          }
+                          return s;
+                        }),
+                      ];
+                      setSwitches(tempSwitches);
+                    }
+
+                    // Delete opposite (if it has no interface assigned)
+                    if (oppositeSwitch && !oppositeSwitch.interface) {
+                      await client.system.removeInterfaceFromSwitch.mutate({
+                        bridgeName: oppositeSwitch.name,
+                        iface: oppositePort,
+                      });
+                    }
+
+                    await client.system.removeInterfaceFromSwitch.mutate({
+                      bridgeName: vSwitch.name,
+                      iface: name,
+                    });
+
+                    // Delete opposite (if it has an interface assigned)
+                    if (oppositeSwitch && oppositeSwitch.interface) {
+                      await client.system.removeInterfaceFromSwitch.mutate({
+                        bridgeName: oppositeSwitch.name,
+                        iface: oppositePort,
+                      });
+                    }
+                    if (onRefresh) onRefresh();
+                  }}
+                >
+                  <UnplugIcon className="mr-2" /> Remove connection
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+function getOppositePort(port: string, switches: Switch[]) {
+  let oppositePortName = port.replace(/^pa-/, 'pb-');
+  if (oppositePortName === port) oppositePortName = port.replace(/^pb-/, 'pa-');
+  if (oppositePortName === port) return { switch: null, port }; // No opposite
+  for (const sw of switches) {
+    if (sw.ports.includes(oppositePortName))
+      return { switch: sw, port: oppositePortName };
+  }
+  return { switch: null, port: oppositePortName };
+}
+function getSwitchAliasOrName(sw: Switch | null | undefined) {
+  if (!sw) return sw;
+  return sw.alias || sw.name;
 }
 
 function countdownMs(now: Date, then: Date | string) {
