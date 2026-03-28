@@ -5,6 +5,7 @@ import { forwardProc2Fnc } from '../utils.js';
 import base32 from 'hi-base32';
 import { readFile } from 'node:fs/promises';
 import { stat } from 'node:fs/promises';
+import z from 'zod';
 
 const netPath = '/sys/class/net';
 const ovsVsctlTimeout = 5; // in seconds
@@ -67,13 +68,30 @@ export async function getNetworkInterfaceOvsBridge(iface: string) {
   return stdout.trim();
 }
 
-type NetworkInterfaceInfo = {
-  name: string;
-  isPhysical: boolean;
-  hasMaster: boolean;
-  ovsSwitch: null | string;
-  delete?: string | null;
-};
+export async function getInterfaceState(iface: string) {
+  try {
+    const state = await readFile(
+      join('/sys/class/net', iface, 'operstate'),
+      'utf-8'
+    );
+    const trimmed = state.trim().toLowerCase();
+    if (trimmed === 'up' || trimmed === 'unknown') return 'up';
+    return 'down';
+  } catch {
+    return 'unknown';
+  }
+}
+
+export const zNetworkInterfaceInfo = z.object({
+  name: z.string(),
+  isPhysical: z.boolean(),
+  hasMaster: z.boolean(),
+  ovsSwitch: z.string().nullable(),
+  power: z.enum(['up', 'down', 'unknown']),
+  delete: z.string().nullable().optional(),
+});
+type NetworkInterfaceInfo = z.infer<typeof zNetworkInterfaceInfo>;
+
 export async function listNetworkInterfaces() {
   const result = [] as NetworkInterfaceInfo[];
   const interfaces = await readdir(netPath);
@@ -84,6 +102,7 @@ export async function listNetworkInterfaces() {
       isPhysical: await networkInterfaceIsPhysical(iface),
       hasMaster: await networkInterfaceHasMaster(iface),
       ovsSwitch: await getNetworkInterfaceOvsBridge(iface),
+      power: await getInterfaceState(iface),
     };
     const del = getSwitchDeleteTime(iface);
     if (del) x.delete = del.toISOString();
@@ -930,4 +949,51 @@ export async function isRebootRequired() {
   } catch (error) {
     return false;
   }
+}
+
+export async function setInterfacePower(iface: string, power: 'up' | 'down') {
+  validateNetworkInterfaceName(iface);
+  const paths = [
+    getTemporaryNetworkPaths(iface).bridgeConfigPath,
+    getPeristentNetworkPaths(iface).bridgeConfigPath,
+  ];
+  const policyRegex = /^[ \t]*ActivationPolicy=(up|down)[ \t]*$/im;
+  let fileChanged = false;
+  for (const path of paths) {
+    try {
+      const originalContent = await readFile(path, 'utf-8');
+      let newContent = originalContent;
+      const match = originalContent.match(policyRegex);
+      if (match) {
+        const currentVal = match[1].toLowerCase();
+        if (currentVal !== power)
+          newContent = newContent.replace(
+            policyRegex,
+            `ActivationPolicy=${power}`
+          );
+      } else {
+        // ActivationPolicy not found.
+        if (newContent.includes('[Link]'))
+          newContent = newContent.replace(
+            '[Link]',
+            `[Link]\nActivationPolicy=${power}`
+          );
+        else newContent = `[Link]\nActivationPolicy=${power}\n\n` + newContent;
+      }
+      if (newContent !== originalContent) {
+        await rootWrite(path, newContent);
+        fileChanged = true;
+      }
+    } catch {}
+  }
+  if (fileChanged) {
+    await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
+    await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, power]).exited;
+    console.log(
+      `[NetworkManager] Power state for ${iface} set to ${power} (configs updated).`
+    );
+  } else
+    console.log(
+      `[NetworkManager] Power state for ${iface} is already ${power}. No action taken.`
+    );
 }

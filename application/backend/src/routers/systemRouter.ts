@@ -31,6 +31,8 @@ import {
   persistSwitchForInterface,
   removeInterfaceFromSwitch,
   removeSwitch,
+  setInterfacePower,
+  zNetworkInterfaceInfo,
 } from '../system/networkManager.js';
 import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
@@ -776,17 +778,7 @@ export const systemRouter = trpc.router({
       },
     })
     .input(z.void())
-    .output(
-      z.array(
-        z.object({
-          name: z.string(),
-          isPhysical: z.boolean(),
-          hasMaster: z.boolean(),
-          ovsSwitch: z.string().nullable(),
-          delete: z.string().nullable().optional(),
-        })
-      )
-    )
+    .output(z.array(zNetworkInterfaceInfo))
     .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
       return listNetworkInterfaces();
@@ -1001,6 +993,28 @@ export const systemRouter = trpc.router({
       return await listSwitches();
     }),
   //#endregion listSwitches
+  //#region setInterfacePower
+  setInterfacePower: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/setInterfacePower',
+        tags: ['network'],
+        protect: true,
+      },
+    })
+    .input(
+      z.object({
+        iface: z.string(),
+        power: z.enum(['up', 'down']),
+      })
+    )
+    .output(z.void())
+    .mutation(async ({ input, ctx }) => {
+      await fetchUserFromSession(ctx.session);
+      return await setInterfacePower(input.iface, input.power);
+    }),
+  //#endregion setInterfacePower
 });
 
 function regexAt(str: string, r: RegExp, index: number = 1) {
