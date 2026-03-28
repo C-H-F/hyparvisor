@@ -20,7 +20,6 @@ import { Switch } from '@/components/shadcn/ui/switch';
 import { useAsyncEffect } from '@/lib/react-utils';
 import { Network } from '@/models';
 import { client } from '@/trpc-client';
-import { set } from 'date-fns';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
