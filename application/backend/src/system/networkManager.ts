@@ -959,9 +959,11 @@ export async function setInterfacePower(iface: string, power: 'up' | 'down') {
   ];
   const policyRegex = /^[ \t]*ActivationPolicy=(up|down)[ \t]*$/im;
   let fileChanged = false;
+  let fileFound = false;
   for (const path of paths) {
     try {
       const originalContent = await readFile(path, 'utf-8');
+      fileFound = true;
       let newContent = originalContent;
       const match = originalContent.match(policyRegex);
       if (match) {
@@ -978,13 +980,19 @@ export async function setInterfacePower(iface: string, power: 'up' | 'down') {
             '[Link]',
             `[Link]\nActivationPolicy=${power}`
           );
-        else newContent = `[Link]\nActivationPolicy=${power}\n\n` + newContent;
+        else newContent = newContent + `\n[Link]\nActivationPolicy=${power}\n`;
       }
       if (newContent !== originalContent) {
         await rootWrite(path, newContent);
         fileChanged = true;
       }
     } catch {}
+  }
+  if (!fileFound) {
+    await rootWrite(
+      getPeristentNetworkPaths(iface).bridgeConfigPath,
+      `[Match]\nName=${iface}\n\n[Link]\nActivationPolicy=${power}\n`
+    );
   }
   if (fileChanged) {
     await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
