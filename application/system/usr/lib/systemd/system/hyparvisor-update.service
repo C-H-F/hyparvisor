@@ -6,7 +6,9 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecCondition=/usr/bin/bash -c '! test -f /var/lib/pacman/db.lck'
+ExecStartPre=/usr/bin/pacman -Sy --needed --noconfirm archlinux-keyring
 ExecStart=/usr/bin/pacman -Syu --noconfirm
+ExecStartPost=/usr/bin/paccache -r
 
 StandardOutput=file:/var/log/hyparvisor-update.log
 StandardError=file:/var/log/hyparvisor-update.log
