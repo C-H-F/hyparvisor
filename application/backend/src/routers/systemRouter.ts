@@ -1000,6 +1000,8 @@ export const systemRouter = trpc.router({
         method: 'POST',
         path: '/network/setInterfacePower',
         tags: ['network'],
+        summary:
+          'Sets a network interface up or down. Returns true if the configuration file has been modified.',
         protect: true,
       },
     })
@@ -1009,7 +1011,7 @@ export const systemRouter = trpc.router({
         power: z.enum(['up', 'down']),
       })
     )
-    .output(z.void())
+    .output(z.boolean())
     .mutation(async ({ input, ctx }) => {
       await fetchUserFromSession(ctx.session);
       return await setInterfacePower(input.iface, input.power);

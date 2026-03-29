@@ -410,23 +410,36 @@ async function rootUnlink(filePath: string) {
 function bridgeNameForIface(iface: string) {
   return 'br-' + iface;
 }
-function getNetworkPaths(
-  iface: string,
-  dir: '/run/systemd/network' | '/etc/systemd/network'
-) {
+
+type NetworkConfigDirKind = 'temporary' | 'persistent';
+function getNetworkConfigDir(kind: NetworkConfigDirKind) {
+  if (kind === 'temporary') return '/run/systemd/network';
+  return '/etc/systemd/network';
+}
+type NetworkConfigKind =
+  | 'temporary-ovs'
+  | 'persistent-ovs'
+  | 'persistent-hyparvisor';
+function getNetworkConfigPath(iface: string, kind: NetworkConfigKind) {
+  const dirKind = kind === 'temporary-ovs' ? 'temporary' : 'persistent';
+  const dir = getNetworkConfigDir(dirKind);
+  const prefix = kind === 'persistent-hyparvisor' ? '99-hyparvisor' : '00-ovs';
+  return `${dir}/${prefix}-${iface}.network`;
+}
+function getNetworkPaths(iface: string, kind: NetworkConfigDirKind) {
   const ifaceName = iface;
   const bridgeName = bridgeNameForIface(iface);
   // Used to disable IP assignments for the physical interface.
-  const ifaceConfigPath = `${dir}/00-ovs-${ifaceName}.network`;
+  const ifaceConfigPath = getNetworkConfigPath(ifaceName, `${kind}-ovs`);
   // Used to configure the OVS bridge.
-  const bridgeConfigPath = `${dir}/00-ovs-${bridgeName}.network`;
+  const bridgeConfigPath = getNetworkConfigPath(bridgeName, `${kind}-ovs`);
   return { ifaceConfigPath, bridgeConfigPath };
 }
 function getTemporaryNetworkPaths(iface: string) {
-  return getNetworkPaths(iface, '/run/systemd/network');
+  return getNetworkPaths(iface, 'temporary');
 }
 function getPeristentNetworkPaths(iface: string) {
-  return getNetworkPaths(iface, '/etc/systemd/network');
+  return getNetworkPaths(iface, 'persistent');
 }
 
 type CreateSwitchForInterfaceCb = (
@@ -951,19 +964,38 @@ export async function isRebootRequired() {
   }
 }
 
+async function getActiveNetworkConfigFile(iface: string) {
+  try {
+    const proc = Bun.spawn(['networkctl', 'status', iface]);
+    const output = await new Response(proc.stdout).text();
+    const match = output.match(/Network File: (.*\.network)/);
+    if (match && match[1]) {
+      return match[1].trim();
+    }
+    return null;
+  } catch (error) {
+    console.error(
+      `[NetworkManager] Could not determine config file for ${iface}:`,
+      error
+    );
+    return null;
+  }
+}
+
 export async function setInterfacePower(iface: string, power: 'up' | 'down') {
   validateNetworkInterfaceName(iface);
-  const paths = [
-    getTemporaryNetworkPaths(iface).bridgeConfigPath,
-    getPeristentNetworkPaths(iface).bridgeConfigPath,
-  ];
-  const policyRegex = /^[ \t]*ActivationPolicy=(up|down)[ \t]*$/im;
+
+  // CAUTION: Our sudoers file allows only changing 00-ovs or 99-hyparvisor
+  // network configurations! Update sudoers file accordingly if you want
+  // to use this method for other interfaces too.
+
+  const activeConfigPath = await getActiveNetworkConfigFile(iface);
   let fileChanged = false;
-  let fileFound = false;
-  for (const path of paths) {
+  if (activeConfigPath) {
+    const policyRegex = /^[ \t]*ActivationPolicy=(up|down)[ \t]*$/im;
     try {
-      const originalContent = await readFile(path, 'utf-8');
-      fileFound = true;
+      const originalContent = await readFile(activeConfigPath, 'utf-8');
+
       let newContent = originalContent;
       const match = originalContent.match(policyRegex);
       if (match) {
@@ -975,33 +1007,30 @@ export async function setInterfacePower(iface: string, power: 'up' | 'down') {
           );
       } else {
         // ActivationPolicy not found.
-        if (newContent.includes('[Link]'))
-          newContent = newContent.replace(
-            '[Link]',
-            `[Link]\nActivationPolicy=${power}`
-          );
-        else newContent = newContent + `\n[Link]\nActivationPolicy=${power}\n`;
+        newContent = newContent.includes('[Link]')
+          ? newContent.replace('[Link]', `[Link]\nActivationPolicy=${power}`)
+          : newContent.trimEnd() + `\n[Link]\nActivationPolicy=${power}\n`;
       }
       if (newContent !== originalContent) {
-        await rootWrite(path, newContent);
+        await rootWrite(activeConfigPath, newContent);
         fileChanged = true;
       }
     } catch {}
-  }
-  if (!fileFound) {
+  } else {
     await rootWrite(
-      getPeristentNetworkPaths(iface).bridgeConfigPath,
+      getNetworkConfigPath(iface, 'persistent-hyparvisor'),
       `[Match]\nName=${iface}\n\n[Link]\nActivationPolicy=${power}\n`
     );
+    fileChanged = true;
   }
+  await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, power]).exited;
   if (fileChanged) {
     await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
-    await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, power]).exited;
+
     console.log(
       `[NetworkManager] Power state for ${iface} set to ${power} (configs updated).`
     );
-  } else
-    console.log(
-      `[NetworkManager] Power state for ${iface} is already ${power}. No action taken.`
-    );
+    return true;
+  }
+  return false;
 }
