@@ -46,20 +46,14 @@ export default function Storage() {
   const [downloadFnc, setDownloadFnc] = useState<null | DownloadFnc>(null);
   const [mkQcow2Fnc, setMkQcow2Fnc] = useState<null | MkQcow2Fnc>(null);
   useAsyncEffect(async () => {
-    setDownloadFnc(
-      (await client.system.isCommandAvailable.query({
-        command: 'curl',
-      }))
-        ? download
-        : null
-    );
-    setMkQcow2Fnc(
-      (await client.system.isCommandAvailable.query({
-        command: 'qemu-img',
-      }))
-        ? mkQcow2
-        : null
-    );
+    const curlAvailable = await client.system.isCommandAvailable.query({
+      command: 'curl',
+    });
+    const qemuImgAvailable = await client.system.isCommandAvailable.query({
+      command: 'qemu-img',
+    });
+    setDownloadFnc(() => (curlAvailable ? download : null));
+    setMkQcow2Fnc(() => (qemuImgAvailable ? mkQcow2 : null));
   }, []);
 
   useEffect(() => {
