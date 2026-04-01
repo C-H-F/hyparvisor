@@ -17,6 +17,7 @@ import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
 import { execAsync } from '../virshManager.js';
+import { isCommandAvailable } from '../utils.js';
 
 async function getFsEntry(dir: string, name: string) {
   const fullPath = path.join(dir, name);
@@ -92,22 +93,25 @@ export const fileRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      const fetchResponse = await fetch(input.source);
+      if (!(await isCommandAvailable('curl')))
+        throw new Error('curl is not available on the server');
+      const fetchResponse = await fetch(input.source, { method: 'HEAD' });
       const length = +(fetchResponse.headers.get('content-length') ?? '0');
       const dst = input.destination + '.' + length + '.hyparvisor_download';
       const key = 'file://' + dst;
 
-      const backgroundTask = async () => {
-        try {
-          db.insert(temporaries).values({ key }).run();
-        } catch {}
-        await Bun.write(dst, fetchResponse);
-
-        await rename(dst, input.destination);
-        db.delete(temporaries).where(eq(temporaries.key, key)).run();
-      };
-      backgroundTask().catch((err) => {
-        console.error('Download failed', err);
+      try {
+        db.insert(temporaries).values({ key }).run();
+      } catch {}
+      Bun.spawn(['curl', '-Lso', dst, input.source], {
+        onExit: async (_, exitCode) => {
+          if (exitCode === 0) await rename(dst, input.destination);
+          else
+            try {
+              await rm(dst);
+            } catch {}
+          db.delete(temporaries).where(eq(temporaries.key, key)).run();
+        },
       });
     }),
   //#endregion download
