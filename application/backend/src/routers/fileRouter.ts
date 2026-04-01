@@ -96,13 +96,19 @@ export const fileRouter = trpc.router({
       const length = +(fetchResponse.headers.get('content-length') ?? '0');
       const dst = input.destination + '.' + length + '.hyparvisor_download';
       const key = 'file://' + dst;
-      try {
-        db.insert(temporaries).values({ key }).run();
-      } catch {}
-      await Bun.write(dst, fetchResponse);
 
-      await rename(dst, input.destination);
-      db.delete(temporaries).where(eq(temporaries.key, key)).run();
+      const backgroundTask = async () => {
+        try {
+          db.insert(temporaries).values({ key }).run();
+        } catch {}
+        await Bun.write(dst, fetchResponse);
+
+        await rename(dst, input.destination);
+        db.delete(temporaries).where(eq(temporaries.key, key)).run();
+      };
+      backgroundTask().catch((err) => {
+        console.error('Download failed', err);
+      });
     }),
   //#endregion download
   //#region get
