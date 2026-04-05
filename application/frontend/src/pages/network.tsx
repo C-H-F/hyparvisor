@@ -6,6 +6,7 @@ import {
   AlertTitle,
 } from '@/components/shadcn/ui/alert';
 import { Button } from '@/components/shadcn/ui/button';
+import { Switch as ToggleSwitch } from '@/components/shadcn/ui/switch';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +17,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/shadcn/ui/dropdown-menu';
-import { Switch } from '@/components/shadcn/ui/switch';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/shadcn/ui/tooltip';
 import { useAsyncEffect } from '@/lib/react-utils';
 import { Network } from '@/models';
 import { client } from '@/trpc-client';
@@ -33,6 +38,8 @@ import {
   PencilIcon,
   PlayIcon,
   PlusIcon,
+  PowerIcon,
+  PowerOffIcon,
   SquareIcon,
   Trash2Icon,
   UnplugIcon,
@@ -49,6 +56,7 @@ type Switch = {
   alias?: string | null;
   ports: string[];
   interface: Interface | null;
+  power: 'up' | 'down' | 'unknown';
 };
 
 export function Networks() {
@@ -110,14 +118,8 @@ export function Networks() {
   }, [interfaces]);
   return (
     <StandardLayout>
-      <div className="mb-10 bsolute top-24 flex gap-4">
-        <Link to="edit/0">
-          <Button variant="secondary">
-            <PlusIcon className="mr-2 h-4 w-4" />
-            <span>Add Virtual Network</span>
-          </Button>
-        </Link>
-
+      <h2 className="text-xl">Virtual Switches</h2>
+      <div className="mb-10 bsolute top-24 flex gap-4 flex-row-reverse">
         <Button
           variant="secondary"
           onClick={async () => {
@@ -283,6 +285,15 @@ export function Networks() {
           ))}
       </div>
 
+      <h2 className="mt-8 text-xl">Virtual Networks</h2>
+      <div className="flex flex-row-reverse">
+        <Link to="edit/0">
+          <Button variant="secondary">
+            <PlusIcon className="mr-2 h-4 w-4" />
+            <span>Add Virtual Network</span>
+          </Button>
+        </Link>
+      </div>
       {networks.length > 0 ? (
         <table>
           <thead>
@@ -303,7 +314,7 @@ export function Networks() {
               .map((network) => (
                 <tr key={network.name}>
                   <td>
-                    <Switch
+                    <ToggleSwitch
                       checked={network.autostart}
                       onCheckedChange={async (value) => {
                         console.log('autostart', network.uuid, value);
@@ -386,9 +397,8 @@ export function Networks() {
     }
   }
   async function refreshSwitchesAndInterfaces() {
-    console.log('REFRESH');
     const serverInterfaces = await client.system.listInterfaces.query();
-    setInterfaces(await client.system.listInterfaces.query());
+    setInterfaces(serverInterfaces);
     const serverSwitches = await client.system.listSwitches.query();
     const switches = [] as Switch[];
     for (const sw of serverSwitches) {
@@ -398,6 +408,8 @@ export function Networks() {
         interface:
           serverInterfaces.find((i) => i.ovsSwitch === sw.name) ?? null,
         alias: null,
+        power:
+          serverInterfaces.find((i) => i.name === sw.name)?.power ?? 'unknown',
       });
     }
     setSwitches(switches);
@@ -413,12 +425,12 @@ type VSwitchProps = {
 function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
   return (
     <div className="inline-flex p-2 border-2 border-gray-500 rounded-xl flex-col gap-2 items-center">
-      <div className="self-stretch">
+      <div className="self-stretch flex items-center">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="font-bold text-xs flex gap-2 w-full"
+              className="font-bold text-xs flex gap-2 w-full p-2"
             >
               <ArrowRightLeftIcon className="w-4 h-4" />
               <span>{vSwitch?.alias || vSwitch?.name + ''}</span>
@@ -489,6 +501,35 @@ function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              className="p-2"
+              onClick={async () => {
+                if (!vSwitch) return;
+                client.system.setInterfacePower.mutate({
+                  iface: vSwitch.name,
+                  power: vSwitch.power === 'up' ? 'down' : 'up',
+                });
+                if (onRefresh) onRefresh();
+              }}
+            >
+              {vSwitch?.power === 'up' ? (
+                <PowerIcon className="w-4 h-4 text-green-500" />
+              ) : (
+                <PowerOffIcon className="w-4 h-4 text-red-500" />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p className="text-center">
+              {`Switch "${vSwitch?.name ?? ''}" is ${(vSwitch?.power ?? 'unknown').toUpperCase()}.`}
+              <br />
+              {`Click to turn it ${(vSwitch?.power ?? 'unknown') === 'down' ? 'UP' : 'DOWN'}.`}
+            </p>
+          </TooltipContent>
+        </Tooltip>
       </div>
       <div className="flex items-center gap-4 flex-wrap">
         {(vSwitch?.ports ?? [])
