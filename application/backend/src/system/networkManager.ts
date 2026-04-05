@@ -127,7 +127,6 @@ export async function createSwitch(bridgeName: string) {
       'set',
       'bridge',
       bridgeName,
-      'stp_enable=true',
     ],
     {
       stderr: 'pipe',
@@ -618,7 +617,6 @@ IPv6AcceptRA=no`
         'set',
         'bridge',
         bridgeName,
-        'stp_enable=true',
         `other-config:hwaddr=${macAddress}`,
         '--',
         '--may-exist',
