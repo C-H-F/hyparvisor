@@ -112,6 +112,7 @@ export default function ShowVm() {
         name: 'New VM',
         vcpuCount: 1,
         memory: 1024 * 1024 * 1024,
+        hyparvisorVersion: '0.0',
         devices: [
           {
             deviceType: 'input',
@@ -189,18 +190,21 @@ export default function ShowVm() {
         <>
           <div className="my-3 flex flex-row items-center gap-3">
             <ComboBox
-              values={operatingSystems.reduce((prev, curr) => {
-                prev[curr.id] = (
-                  <span className="whitespace-nowrap">
-                    <OsLogo
-                      osId={curr.id}
-                      className="mr-2 inline-block h-5 w-5"
-                    />
-                    <span>{curr.name}</span>
-                  </span>
-                );
-                return prev;
-              }, {} as Record<string, ReactNode>)}
+              values={operatingSystems.reduce(
+                (prev, curr) => {
+                  prev[curr.id] = (
+                    <span className="whitespace-nowrap">
+                      <OsLogo
+                        osId={curr.id}
+                        className="mr-2 inline-block h-5 w-5"
+                      />
+                      <span>{curr.name}</span>
+                    </span>
+                  );
+                  return prev;
+                },
+                {} as Record<string, ReactNode>
+              )}
               trigger={
                 <Button
                   variant="ghost"
