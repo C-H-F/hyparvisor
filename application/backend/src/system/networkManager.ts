@@ -123,10 +123,6 @@ export async function createSwitch(bridgeName: string) {
       '--may-exist',
       'add-br',
       bridgeName,
-      '--',
-      'set',
-      'bridge',
-      bridgeName,
     ],
     {
       stderr: 'pipe',

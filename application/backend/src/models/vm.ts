@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { isEmptyObject } from '../utils.js';
 import bytes from 'bytes-iec';
 import {
   Device,
