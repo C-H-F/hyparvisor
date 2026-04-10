@@ -12,8 +12,17 @@ import { graphicsFromXml } from './graphics.js';
 import { interfaceFromXml } from './interface.js';
 import { inputFromXml } from './input.js';
 
+export const bootDevice = z.union([
+  z.literal('fd'),
+  z.literal('hd'),
+  z.literal('cdrom'),
+  z.literal('network'),
+]);
+export type BootDevice = z.infer<typeof bootDevice>;
+
 export const vmDefinition = z.object({
-  id: z.number(),
+  hyparvisorVersion: z.string().nullable(),
+  id: z.number().nullable(),
   name: z.string(),
   uuid: z.string(),
   title: z.string(),
@@ -23,15 +32,7 @@ export const vmDefinition = z.object({
   vcpuCount: z.number(),
   devices: device.array(),
   osId: z.string().optional().nullable(),
-  bootDevices: z
-    .union([
-      z.literal('fd'),
-      z.literal('hd'),
-      z.literal('cdrom'),
-      z.literal('network'),
-    ])
-    .array()
-    .optional(),
+  bootDevices: bootDevice.array().optional(),
   osType: z
     .union([
       z.literal('hvm'),
@@ -49,164 +50,104 @@ export const vmDefinition = z.object({
 });
 export type VmDefinition = z.infer<typeof vmDefinition>;
 
-export function vmDefinitionFromXml(mutXmlData: any) {
-  const tmp = mutXmlData;
-  const name = tmp.name;
-  delete tmp.name;
-  const id = tmp['@id'] == null ? undefined : +tmp['@id'];
-  delete tmp['@id'];
-  const memorySize = tmp.memory['#text'] ?? '0';
-  delete tmp.memory['#text'];
-  const memoryUnit = tmp.memory['@unit'] ?? 'b';
-  delete tmp.memory['@unit'];
-  const memory = bytes.parse(memorySize + memoryUnit) ?? 0;
-  if (isEmptyObject(tmp.memory)) delete tmp.memory;
-  const uuid = tmp.uuid;
-  delete tmp.uuid;
-  const vcpuCount = +tmp.vcpu['#text'];
-  delete tmp.vcpu['#text'];
-  const title = tmp.title;
-  delete tmp.title;
-  const description = tmp.description;
-  delete tmp.description;
-  const hypervisor = tmp['@type'];
-  delete tmp['@type'];
+export function parseVmDefinition(xmlData: any): VmDefinition {
+  const hyparvisorVersion =
+    xmlData?.metadata?.['hyparvisor:management']?.version ?? null;
+  const name = xmlData?.name ?? '';
+  const id = xmlData?.['@id'] === null ? null : +xmlData?.['@id'];
+  const uuid = xmlData?.uuid ?? '';
   const osId =
-    tmp.metadata?.['libosinfo:libosinfo']?.['libosinfo:os']?.['@id'] ?? null;
-  if (osId != null) {
-    delete tmp.metadata['libosinfo:libosinfo']['libosinfo:os']['@id'];
-    if (isEmptyObject(tmp.metadata['libosinfo:libosinfo']['libosinfo:os'])) {
-      delete tmp.metadata['libosinfo:libosinfo']['libosinfo:os'];
-      delete tmp.metadata['libosinfo:libosinfo']['@xmlns:libosinfo'];
-    }
-    if (isEmptyObject(tmp.metadata['libosinfo:libosinfo']))
-      delete tmp.metadata['libosinfo:libosinfo'];
-    if (isEmptyObject(tmp.metadata)) delete tmp.metadata;
-  }
+    xmlData?.metadata?.['libosinfo:libosinfo']?.['libosinfo:os']?.['@id'] ??
+    null;
+  const memoryUnit = xmlData?.memory?.['@unit'] ?? 'KiB';
+  const memorySize = xmlData?.memory?.['#text'] ?? '0';
+  const memory = bytes.parse(memorySize + memoryUnit) ?? 0;
+  const vcpuCount = +(xmlData?.vcpu?.['#text'] ?? '1');
+  const title = xmlData?.title ?? '';
+  const description = xmlData?.description ?? '';
+  const hypervisor = xmlData?.['@type'] ?? '';
 
+  const osType = xmlData?.os?.type?.['#text'];
+  const osArch = xmlData?.os?.type?.['@arch'];
+  const bootDevices: BootDevice[] = xmlData?.os?.boot
+    ? (Array.isArray(xmlData.os.boot)
+        ? xmlData.os.boot
+        : [xmlData.os.boot]
+      ).map((b: any) =>
+        vmDefinition.shape.bootDevices.unwrap().element.parse(b?.['@dev'])
+      )
+    : [];
+
+  // TODO: Use parse... functions here too!
   const devices = [] as Device[];
-  pushDevicesFromXml(devices, tmp.devices, 'disk', diskFromXml);
-  pushDevicesFromXml(devices, tmp.devices, 'graphics', graphicsFromXml);
-  pushDevicesFromXml(devices, tmp.devices, 'interface', interfaceFromXml);
-  pushDevicesFromXml(devices, tmp.devices, 'input', inputFromXml);
+  pushDevicesFromXml(devices, xmlData.devices, 'disk', diskFromXml);
+  pushDevicesFromXml(devices, xmlData.devices, 'graphics', graphicsFromXml);
+  pushDevicesFromXml(devices, xmlData.devices, 'interface', interfaceFromXml);
+  pushDevicesFromXml(devices, xmlData.devices, 'input', inputFromXml);
 
-  const result: VmDefinition = {
+  return {
+    hyparvisorVersion: hyparvisorVersion ? hyparvisorVersion + '' : null,
     name,
-    id: id ?? 0,
+    id,
+    uuid,
     osId,
     memory,
-    uuid,
     vcpuCount,
     title,
     description,
     hypervisor,
     devices,
-    _raw: tmp,
+    osType: vmDefinition.shape.osType.parse(osType ?? 'hvm'),
+    osArch: vmDefinition.shape.osArch.parse(osArch ?? 'x86_64'),
+    bootDevices,
   };
+}
 
-  if (tmp.os && typeof tmp.os === 'object') {
-    if (tmp.os.type && typeof tmp.os.type === 'object') {
-      if (tmp.os.type['#text']) {
-        try {
-          result.osType = vmDefinition.shape.osType.parse(tmp.os.type['#text']);
-          delete tmp.os.type['#text'];
-        } catch {
-          //Unknown os type. Just ignore it.
-        }
-      }
-      if (tmp.os.type['@arch']) {
-        try {
-          result.osArch = vmDefinition.shape.osArch.parse(tmp.os.type['@arch']);
-          delete tmp.os.type['@arch'];
-        } catch {
-          //Unknown os type. Just ignore it.
-        }
-      }
-      if (isEmptyObject(tmp.os.type)) delete tmp.os.type;
+export function serializeVmDefinition(def: Partial<VmDefinition>): any {
+  const result: any = {
+    '@type': def.hypervisor || 'qemu',
+    name: def.name,
+    uuid: def.uuid,
+    memory: { '@unit': 'KiB', '#text': Math.ceil((def.memory ?? 1024) / 1024) },
+    vcpu: { '#text': def.vcpuCount || 1 },
+    title: def.title,
+    description: def.description,
+    os: {
+      type: {
+        '#text': def.osType || 'hvm',
+        '@arch': def.osArch || 'x86_64',
+      },
+      boot: (def.bootDevices ?? []).map((dev) => ({
+        '@dev': dev,
+      })),
+    },
+    metadata: {
+      'hyparvisor:management': {
+        '@xmlns:hyparvisor': 'https://hyparvisor.com/schema/v1',
+        version: '0.1',
+      },
+    },
+    devices: {},
+  };
+  if (def.id !== null) result['@id'] = def.id;
+  if (def.osId) {
+    if (!result.metadata['libosinfo:libosinfo']) {
+      result.metadata['libosinfo:libosinfo'] = {
+        '@xmlns:libosinfo': 'http://libosinfo.org/xmlns/libvirt/domain/1.0',
+        'libosinfo:os': { '@id': def.osId },
+      };
     }
-    if (tmp.os.boot) {
-      const arr = Array.isArray(tmp.os.boot) ? tmp.os.boot : [tmp.os.boot];
-      if (result.bootDevices == null) result.bootDevices = [];
-      for (let i = arr.length - 1; i >= 0; i--) {
-        const boot = arr[i];
-        if (boot['@dev']) {
-          try {
-            const dev = vmDefinition.shape.bootDevices
-              .unwrap()
-              .element.parse(boot['@dev']);
-            result.bootDevices.push(dev);
-            delete boot['@dev'];
-            if (isEmptyObject(boot)) arr.splice(i, 1);
-          } catch {
-            //Unknown boot device. Just ignore it.
-          }
-        }
-        if (arr.length === 0) delete tmp.os.boot;
-      }
-    }
-    if (isEmptyObject(tmp.os)) delete tmp.os;
   }
 
-  return result;
+  //TODO use seiralize... functions here!
+  if (def.devices) pushDevicesToXml(def.devices, result.devices);
+}
+
+export function vmDefinitionFromXml(mutXmlData: any) {
+  return parseVmDefinition(mutXmlData);
 }
 export function vmDefinitionToXml(mutDefinition: Partial<VmDefinition>) {
-  const definition = mutDefinition;
-  const result: any = definition['_raw'] ?? {};
-  delete definition['_raw'];
-
-  if (definition.id != null) result['@id'] = definition.id;
-  if (definition.name != null) result['name'] = definition.name;
-  if (definition.memory != null) {
-    if (result['memory'] == null) result['memory'] = {};
-    const formattedBytes = bytes.format(definition.memory, {
-      mode: 'binary',
-      unitSeparator: ' ',
-    });
-    if (!formattedBytes)
-      throw new Error(
-        'Problems occured while exporting memory size: "' +
-          JSON.stringify(definition.memory) +
-          '"'
-      );
-    const [size, unit] = formattedBytes.split(' ');
-    result['memory']['#text'] = size;
-    result['memory']['@unit'] = unit;
-  }
-  if (definition.uuid != null) result['uuid'] = definition.uuid;
-  if (definition.vcpuCount != null) {
-    if (result['vcpu'] == null) result['vcpu'] = {};
-    result['vcpu']['#text'] = definition.vcpuCount;
-  }
-  if (definition.title != null) result['title'] = definition.title;
-  if (definition.description != null)
-    result['description'] = definition.description;
-  if (definition.hypervisor != null) result['@type'] = definition.hypervisor;
-  if (definition.osId != null) {
-    if (result['metadata'] == null) result['metadata'] = {};
-    if (result['metadata']['libosinfo:libosinfo'] == null)
-      result['metadata']['libosinfo:libosinfo'] = {};
-    if (result['metadata']['libosinfo:libosinfo']['libosinfo:os'] == null)
-      result['metadata']['libosinfo:libosinfo']['libosinfo:os'] = {};
-    result['metadata']['libosinfo:libosinfo']['libosinfo:os']['@id'] =
-      definition.osId;
-    result['metadata']['libosinfo:libosinfo']['@xmlns:libosinfo'] =
-      'http://libosinfo.org/xmlns/libvirt/domain/1.0';
-  }
-  if (definition.osType != null) {
-    if (result.os == null) result.os = {};
-    if (result.os.type == null) result.os.type = {};
-    if (definition.osType) result.os.type['#text'] = definition.osType;
-    if (definition.osArch) result.os.type['@arch'] = definition.osArch;
-  }
-  if ((definition.bootDevices || []).length > 0) {
-    if (result.os == null) result.os = {};
-
-    if (!Array.isArray(result.os.boot)) result.os.boot = [];
-    for (const bootDevice of definition.bootDevices || [])
-      result.os.boot.push({ '@dev': bootDevice });
-  }
-  if (definition.devices) pushDevicesToXml(definition.devices, result);
-  return result;
+  return serializeVmDefinition(mutDefinition);
 }
 
 export const vmState = z.enum(['undefined', 'shut off', 'running', 'paused']);
