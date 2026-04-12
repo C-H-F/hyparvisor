@@ -140,6 +140,7 @@ export function serializeVmDefinition(def: Partial<VmDefinition>): any {
 
   //TODO use seiralize... functions here!
   if (def.devices) pushDevicesToXml(def.devices, result.devices);
+  return result;
 }
 
 export function vmDefinitionFromXml(mutXmlData: any) {
