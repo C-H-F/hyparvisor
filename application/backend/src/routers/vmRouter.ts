@@ -313,7 +313,7 @@ export const vmRouter = trpc.router({
       },
     })
     .input(z.object({ name: z.string() }))
-    .output(vmDefinition.partial())
+    .output(vmDefinition)
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
       const xml = await getDomainXml(input.name);
@@ -323,7 +323,7 @@ export const vmRouter = trpc.router({
       });
       const parsedXml = parser.parse(xml).domain;
       try {
-        return vmDefinition.partial().parse(vmDefinitionFromXml(parsedXml));
+        return vmDefinition.parse(vmDefinitionFromXml(parsedXml));
       } catch (ex) {
         console.error(
           'vmDefinition of vm.getDefinition does not match schema!',
