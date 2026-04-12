@@ -53,7 +53,7 @@ export function parseVmDefinition(xmlData: any): VmDefinition {
   const hyparvisorVersion =
     xmlData?.metadata?.['hyparvisor:management']?.version ?? null;
   const name = xmlData?.name ?? '';
-  const id = xmlData?.['@id'] === null ? null : +xmlData?.['@id'];
+  const id = xmlData?.['@id'] == null ? null : +xmlData?.['@id'];
   const uuid = xmlData?.uuid ?? '';
   const osId =
     xmlData?.metadata?.['libosinfo:libosinfo']?.['libosinfo:os']?.['@id'] ??
