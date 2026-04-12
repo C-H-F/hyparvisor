@@ -322,13 +322,14 @@ export const vmRouter = trpc.router({
         ignoreAttributes: false,
       });
       const parsedXml = parser.parse(xml).domain;
+      const result = vmDefinitionFromXml(parsedXml);
       try {
-        return vmDefinition.parse(vmDefinitionFromXml(parsedXml));
+        return vmDefinition.parse(result);
       } catch (ex) {
         console.error(
           'vmDefinition of vm.getDefinition does not match schema!',
           ex,
-          xml
+          result
         );
         throw ex;
       }
