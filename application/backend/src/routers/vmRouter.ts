@@ -355,7 +355,13 @@ export const vmRouter = trpc.router({
         attributeNamePrefix: '@',
         ignoreAttributes: false,
       });
-      await setDomainXml(builder.build({ domain: result }));
+      const xml = builder.build({ domain: result });
+      try {
+        await setDomainXml(xml);
+      } catch (ex) {
+        console.error('Error setting definition:', ex, xml, result);
+        throw ex;
+      }
     }),
   //#endregion
   //#region listOperatingSystems
