@@ -13,7 +13,6 @@ export const networkInterfaceDevice = z.object({
   sourceNetwork: z.string().optional(),
   sourceBridge: z.string().optional(),
   sourcePortId: z.string().optional(),
-  openvswitch: z.boolean().optional(),
   model: z
     .union([
       // 1Gbps
@@ -62,8 +61,6 @@ export function networkInterfaceFromXml(
     }
     if (isEmptyObject(mutXmlData.mac)) delete mutXmlData.mac;
   }
-  if ((mutXmlData as any)['virtualport']?.['@type'] === 'openvswitch')
-    result.openvswitch = true;
   if (
     'source' in mutXmlData &&
     typeof mutXmlData.source === 'object' &&
@@ -153,6 +150,5 @@ export function networkInterfaceToXml(device: Partial<NetworkInterfaceDevice>) {
   if (device.sourcePortId != null)
     result['source']['@portid'] = device.sourcePortId;
   if (device.address != null) result['address'] = addressToXml(device.address);
-  if (device.openvswitch) result['virtualport'] = { '@type': 'openvswitch' };
   return result;
 }
