@@ -710,9 +710,7 @@ export const vmRouter = trpc.router({
       await execAsync(
         'virsh net-autostart --network ' +
           escapeShellArgument(input.uuid) +
-          input.autostart
-          ? ''
-          : ' --disable'
+          (input.autostart ? '' : ' --disable')
       );
     }),
   //#endregion setNetworkAutostart
