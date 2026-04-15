@@ -68,6 +68,7 @@ export const networkDefinition = z.object({
     forwardHostdev,
   ]),
   mtu: z.number().optional(),
+  openvswitch: z.boolean().optional(),
   _raw: z.any(),
 });
 export type NetworkDefinition = z.infer<typeof networkDefinition>;
@@ -258,6 +259,8 @@ export function networkDefinitionFromXml(mutXmlData: unknown) {
     }
     if (isEmptyObject(mutXmlData.forward)) delete mutXmlData.forward;
   }
+  if ((mutXmlData as any).virtualport?.['@type'] === 'openvswitch')
+    result.openvswitch = true;
   //TODO continue with domain
 
   //https://libvirt.org/formatnetwork.html
@@ -346,6 +349,7 @@ export function networkDefinitionToXml(
   }
   if (def.forward?.mode === 'hostdev')
     result['forward'] = { '@mode': 'hostdev' };
+  if (def.openvswitch) result['virtualport'] = { '@type': 'openvswitch' };
   return result;
 }
 
