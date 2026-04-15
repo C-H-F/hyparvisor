@@ -731,7 +731,7 @@ export const vmRouter = trpc.router({
       await fetchUserFromSession(ctx.session);
       await execAsync(
         'virsh ' +
-          (input.start ? 'net-start' : 'net-destroy') +
+          (input.start ?? true ? 'net-start' : 'net-destroy') +
           ' --network ' +
           escapeShellArgument(input.uuid)
       );
