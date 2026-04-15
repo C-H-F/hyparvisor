@@ -794,9 +794,11 @@ async function setNetworkXml(xml: string) {
       await execAsync('virsh net-define ' + escapeShellArgument(path));
     });
   } catch (exc) {
-    throw new Error('Failed to set network xml: ' + xml, {
+    console.error('Failed to set network xml!', {
+      xml,
       cause: JSON.stringify(exc),
     });
+    throw new Error('Failed to set network xml: ' + xml);
   }
 }
 
