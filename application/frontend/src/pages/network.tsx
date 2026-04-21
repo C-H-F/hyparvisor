@@ -508,6 +508,18 @@ function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
               className="p-2"
               onClick={async () => {
                 if (!vSwitch) return;
+                if (vSwitch.interface && vSwitch.power === 'up') {
+                  if (
+                    !confirm(
+                      `Are you sure you want to turn down "${vSwitch.name}"?` +
+                        ` This will disconnect the interface` +
+                        ` "${vSwitch.interface.name}".` +
+                        `\nYou might lose connection to the server if you` +
+                        ` are connected through this interface!`
+                    )
+                  )
+                    return;
+                }
                 client.system.setInterfacePower.mutate({
                   iface: vSwitch.name,
                   power: vSwitch.power === 'up' ? 'down' : 'up',
