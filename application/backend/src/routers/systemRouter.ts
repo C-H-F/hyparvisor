@@ -31,6 +31,7 @@ import {
   persistSwitchForInterface,
   removeInterfaceFromSwitch,
   removeSwitch,
+  removeSwitchForInterface,
   setInterfacePower,
   zNetworkInterfaceInfo,
 } from '../system/networkManager.js';
@@ -919,6 +920,29 @@ export const systemRouter = trpc.router({
       });
     }),
   //#endregion createSwitchForInterface
+  //#region removeSwitchForInterface
+  removeSwitchForInterface: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/removeSwitchForInterface',
+        tags: ['network'],
+        summary:
+          'Removes an OVS bridge created for a physical interface and restores the original network config.',
+        protect: true,
+      },
+    })
+    .input(z.object({ iface: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await removeSwitchForInterface(input.iface, (iface, action) => {
+        // Ignore right now. Maybe restore switch if no network connection
+        // is possible after removal. But it usually worked before.
+        // Why restoring?
+      });
+    }),
+  //#endregion removeSwitchForInterface
   //#region persistSwitchForInterface
   persistSwitchForInterface: trpc.procedure
     .meta({

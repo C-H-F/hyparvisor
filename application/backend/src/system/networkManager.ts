@@ -450,6 +450,10 @@ type CreateSwitchForInterfaceCb = (
     | 'failing'
     | 'failed'
 ) => void;
+type RemoveSwitchForInterfaceCb = (
+  iface: string,
+  action: 'removing' | 'removed' | 'failed'
+) => void;
 const switchForInterfaceWatchdogs = {} as Record<
   string,
   {
@@ -813,6 +817,110 @@ export async function persistSwitchForInterface(iface: string) {
   await data.persist();
   data.cb?.(iface, 'persisted');
   delete switchForInterfaceWatchdogs[iface];
+}
+
+export async function removeSwitchForInterface(
+  iface: string,
+  cb?: RemoveSwitchForInterfaceCb
+) {
+  validateNetworkInterfaceName(iface);
+  const bridgeName = bridgeNameForIface(iface);
+  validateNetworkInterfaceName(bridgeName);
+
+  console.log(`Removing switch "${bridgeName}" for interface "${iface}"`);
+
+  if (await networkInterfaceIsPhysical(iface)) {
+    const msg = `Interface ${iface} is not part of a switch. Nothing to remove.`;
+    console.error(msg);
+    throw new Error(msg);
+  }
+
+  try {
+    cb?.(iface, 'removing');
+  } catch (err) {
+    console.error('Error in callback: ', err);
+  }
+
+  // Stop watchdog
+  if (iface in switchForInterfaceWatchdogs) {
+    switchForInterfaceWatchdogs[iface].cb?.(iface, 'interrupted');
+    clearTimeout(switchForInterfaceWatchdogs[iface].timeout);
+    delete switchForInterfaceWatchdogs[iface];
+  }
+
+  try {
+    // Remove ersistant configuration files from /etc/systemd/network/
+    const {
+      ifaceConfigPath: etcIfaceConfigPath,
+      bridgeConfigPath: etcBridgeConfigPath,
+    } = getPeristentNetworkPaths(iface);
+
+    // Remove temporary configuration files from /run/systemd/network/
+    const { ifaceConfigPath, bridgeConfigPath } =
+      getTemporaryNetworkPaths(iface);
+
+    await rootUnlink(etcIfaceConfigPath).catch(() => {});
+    await rootUnlink(etcBridgeConfigPath).catch(() => {});
+    await rootUnlink(ifaceConfigPath).catch(() => {});
+    await rootUnlink(bridgeConfigPath).catch(() => {});
+
+    // Shut down bridge interface
+    {
+      const proc = Bun.spawn(
+        ['sudo', 'ip', 'link', 'set', bridgeName, 'down'],
+        { stderr: 'pipe' }
+      );
+      if ((await proc.exited) !== 0) {
+        const err = await new Response(proc.stderr).text();
+        throw new Error(`Shutting down bridge interface failed: ${err}`);
+      }
+    }
+    await removeSwitch(bridgeName);
+
+    // start up interface
+    {
+      const proc = Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'up'], {
+        stderr: 'pipe',
+      });
+      if ((await proc.exited) !== 0) {
+        const err = await new Response(proc.stderr).text();
+        throw new Error(`Bringing up interface failed: ${err}`);
+      }
+    }
+
+    // Reload networkctl to restore original configuration
+    {
+      const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
+        stderr: 'pipe',
+      });
+      if ((await reloadProc.exited) !== 0) {
+        const err = await new Response(reloadProc.stderr).text();
+        throw new Error(
+          `networkctl reload failed! Server might be offline. Error: ${err}`
+        );
+      }
+    }
+
+    console.log(
+      `Successfully removed switch "${bridgeName}" and restored interface "${iface}".`
+    );
+
+    try {
+      cb?.(iface, 'removed');
+    } catch (err) {
+      console.error('Error in callback: ', err);
+    }
+  } catch (error) {
+    console.error('Removal failed:', error);
+
+    try {
+      cb?.(iface, 'failed');
+    } catch (err) {
+      console.error('Error in callback: ', err);
+    }
+
+    throw error;
+  }
 }
 
 type VirtualSwitch = {
