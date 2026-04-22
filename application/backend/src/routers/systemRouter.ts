@@ -936,11 +936,12 @@ export const systemRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await removeSwitchForInterface(input.iface, (iface, action) => {
+      await removeSwitchForInterface(
+        input.iface
         // Ignore right now. Maybe restore switch if no network connection
         // is possible after removal. But it usually worked before.
         // Why restoring?
-      });
+      );
     }),
   //#endregion removeSwitchForInterface
   //#region persistSwitchForInterface
