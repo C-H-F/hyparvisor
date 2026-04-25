@@ -24,6 +24,7 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /run/systemd/network/99-hyparvisor
 
 # Network configuration persistency
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /etc/systemd/network/00-ovs-*
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /etc/systemd/network/00-ovs-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/cp /run/systemd/network/00-ovs-* /etc/systemd/network/00-ovs-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/tee /etc/systemd/network/99-hyparvisor-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /etc/systemd/network/99-hyparvisor-*

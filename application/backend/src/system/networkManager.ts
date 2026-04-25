@@ -849,7 +849,7 @@ export async function removeSwitchForInterface(
   }
 
   try {
-    // Remove ersistant configuration files from /etc/systemd/network/
+    // Remove persistant configuration files from /etc/systemd/network/
     const {
       ifaceConfigPath: etcIfaceConfigPath,
       bridgeConfigPath: etcBridgeConfigPath,
@@ -864,8 +864,9 @@ export async function removeSwitchForInterface(
     await rootUnlink(ifaceConfigPath).catch(() => {});
     await rootUnlink(bridgeConfigPath).catch(() => {});
 
+    const bridgeHasBeenUp = (await getInterfaceState(bridgeName)) === 'up';
     // Shut down bridge interface
-    {
+    if (bridgeHasBeenUp) {
       const proc = Bun.spawn(
         ['sudo', 'ip', 'link', 'set', bridgeName, 'down'],
         { stderr: 'pipe' }
@@ -877,16 +878,6 @@ export async function removeSwitchForInterface(
     }
     await removeSwitch(bridgeName);
 
-    // start up interface
-    {
-      const proc = Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'up'], {
-        stderr: 'pipe',
-      });
-      if ((await proc.exited) !== 0) {
-        const err = await new Response(proc.stderr).text();
-        throw new Error(`Bringing up interface failed: ${err}`);
-      }
-    }
 
     // Reload networkctl to restore original configuration
     {
@@ -898,6 +889,22 @@ export async function removeSwitchForInterface(
         throw new Error(
           `networkctl reload failed! Server might be offline. Error: ${err}`
         );
+      }
+    }
+
+    // Explicitly reconfigure the physical interface to trigger its original state
+    // We don't throw here because we don't want the whole removal to "fail" if
+    // reconfigure takes too long or has a minor warning.
+    {
+      const proc = await Bun.spawn(
+        ['sudo', 'networkctl', 'reconfigure', iface],
+        {
+          stderr: 'pipe',
+        }
+      );
+      if ((await proc.exited) !== 0) {
+        const err = await new Response(proc.stderr).text();
+        console.warn(`Reconfiguring interface "${iface}" failed: ${err}`);
       }
     }
 
