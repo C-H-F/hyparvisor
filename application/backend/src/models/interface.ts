@@ -21,6 +21,8 @@ export function interfaceFromXml(mutXmlData: unknown): InterfaceDevice {
     throw new Error('Object expected. Got ' + JSON.stringify(mutXmlData));
   if ('@type' in mutXmlData && mutXmlData['@type'] === 'network')
     return networkInterfaceFromXml(mutXmlData);
+  if ('@type' in mutXmlData && mutXmlData['@type'] === 'bridge')
+    return networkInterfaceFromXml(mutXmlData);
   return {
     deviceType: 'interface',
     interfaceType: 'unknown',

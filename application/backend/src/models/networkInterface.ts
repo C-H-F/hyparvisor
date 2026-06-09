@@ -41,12 +41,18 @@ export function networkInterfaceFromXml(
 ): NetworkInterfaceDevice {
   if (!mutXmlData || typeof mutXmlData !== 'object')
     throw new Error('Object expected. Got ' + JSON.stringify(mutXmlData));
-  if (!('@type' in mutXmlData && mutXmlData['@type'] === 'network'))
+
+  if (
+    !('@type' in mutXmlData) ||
+    (mutXmlData['@type'] !== 'network' && mutXmlData['@type'] !== 'bridge')
+  )
     throw new Error(
       'Device is probably no network interface:' + JSON.stringify(mutXmlData)
     );
   const result: NetworkInterfaceDevice = {
     deviceType: 'interface',
+    // network or bridge. But we only get bridge while the domain is active.
+    // Provide network only for UI until we really need to distinguish them.
     interfaceType: 'network',
   };
   delete mutXmlData['@type'];
