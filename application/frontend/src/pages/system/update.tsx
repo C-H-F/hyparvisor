@@ -134,7 +134,7 @@ export default function Update() {
             <div className="flex flex-col items-center">
               <PackageCheckIcon className="h-40 w-40 opacity-25" />
               <p className="text-center text-3xl opacity-25">
-                No updates found.
+                Your system is up to date!
               </p>
               <Button onClick={checkForUpdates} className="mt-10">
                 <RefreshCwIcon className="mr-3" /> Check again
