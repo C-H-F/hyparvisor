@@ -12,6 +12,7 @@ import {
   CpuIcon,
   MemoryStickIcon,
   PackageCheckIcon,
+  ServerIcon,
 } from 'lucide-react';
 import {
   Alert,
@@ -29,6 +30,10 @@ export default function Dashboard() {
   const [cpuHistory, setCpuHistory] = useState([
     ['1970-01-01T00:00:00.0', 0, 0],
   ]);
+  const [serverName, setServerName] = useState('Loading...');
+  const [cpuName, setCpuName] = useState('...');
+  const [ips, setIps] = useState<string[]>([]);
+  const [sysMem, setSysMem] = useState(0);
   useInterval(
     async (_) => {
       const historyEmpty = cpuHistory.length == 1;
@@ -61,7 +66,16 @@ export default function Dashboard() {
     1000,
     [virshAvailable]
   );
-  useAsyncEffect(checkVirshAvailability, []);
+  useAsyncEffect(async () => {
+    try {
+      const hostInfo = await client.system.getHostInfo.query();
+      setServerName(hostInfo.hostname);
+      setCpuName(hostInfo.cpuModel);
+      setSysMem(hostInfo.totalMemory);
+      setIps(hostInfo.ips);
+    } catch {}
+    await checkVirshAvailability();
+  }, []);
 
   return (
     <StandardLayout>
@@ -82,7 +96,21 @@ export default function Dashboard() {
           </AlertDescription>
         </Alert>
       )}
-
+      <Card className="relative m-3 inline-flex w-fit flex-row overflow-hidden">
+        <ServerIcon className="absolute -left-5 -top-5 z-0 h-40 w-40 -rotate-12 opacity-[0.02] m-5" />
+        <div className="h-36 my-5"></div>
+        <div className="min-w-40 m-5">
+          <h1 className="text-xl mb-2.5">{serverName}</h1>
+          <p className="text-sm mb-2">{cpuName}</p>
+          <p className="text-sm mb-2">
+            {bytes.format(sysMem || maxMemory, {
+              mode: 'binary',
+              unitSeparator: ' ',
+            }) ?? '0 B'}
+          </p>
+          <p className="text-sm">IPs: {ips.join(', ')}</p>
+        </div>
+      </Card>
       <Card className="relative m-3 inline-flex w-fit flex-row overflow-hidden">
         <CpuIcon className="absolute -left-5 -top-5 z-0 h-40 w-40 -rotate-12 opacity-[0.02]" />
         <Gauge

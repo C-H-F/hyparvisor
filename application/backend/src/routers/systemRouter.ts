@@ -181,6 +181,54 @@ const getUpdates = () => {
 };
 
 export const systemRouter = trpc.router({
+  //#region getHostInfo
+  getHostInfo: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getHostInfo',
+        tags: ['vm'],
+        summary: 'Gets information about the host system.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(
+      z.object({
+        hostname: z.string(),
+        cpuModel: z.string(),
+        cpuCount: z.number(),
+        totalMemory: z.number(),
+        ips: z.string().array(),
+      })
+    )
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+
+      const cpus = os.cpus();
+      const ips: string[] = [];
+      const networkInterfaces = os.networkInterfaces();
+      for (const interfaceName in networkInterfaces) {
+        const netInterface = networkInterfaces[interfaceName];
+        if (!netInterface) continue;
+        for (const network of netInterface) {
+          if (network.internal) continue;
+          if (network.address.toLowerCase().startsWith('fe80:')) continue;
+          ips.push(network.address);
+        }
+      }
+
+      return {
+        hostname: os.hostname() || 'Nameless Server',
+        cpuModel:
+          [...new Set(cpus.map((x) => x.model))].join(', ') ||
+          'Unknown CPU Model',
+        cpuCount: cpus.length,
+        totalMemory: os.totalmem(),
+        ips,
+      };
+    }),
+  //#endregion getHostInfo
   //#region uptime
   uptime: trpc.procedure
     .meta({
