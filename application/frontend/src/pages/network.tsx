@@ -487,13 +487,14 @@ function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
             <DropdownMenuItem
               onClick={async () => {
                 if (!vSwitch) return;
-                if (vSwitch.interface) {
-                  alert('Deleting an interface switch is not implemented yet!');
-                  return;
-                }
-                await client.system.removeSwitch.mutate({
-                  bridgeName: vSwitch.name,
-                });
+                if (vSwitch.interface)
+                  await client.system.removeSwitchForInterface.mutate({
+                    iface: vSwitch.interface.name,
+                  });
+                else
+                  await client.system.removeSwitch.mutate({
+                    bridgeName: vSwitch.name,
+                  });
                 if (onRefresh) onRefresh();
               }}
             >
