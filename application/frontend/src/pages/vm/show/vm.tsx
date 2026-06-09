@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/shadcn/ui/skeleton';
 import { useAsyncEffect, useInterval } from '@/lib/react-utils';
 import { client } from '@/trpc-client';
 import {
+  ArrowRightLeftIcon,
   Component,
   Cpu,
   Disc,
@@ -21,7 +22,6 @@ import {
   PauseIcon,
   PlayIcon,
   PlusCircle,
-  Save,
   SaveIcon,
   ServerCogIcon,
   SquareIcon,
@@ -83,12 +83,22 @@ export default function ShowVm() {
       uuid: string;
     }[]
   >([]);
+  const [switches, setSwitches] = useState<{ name: string }[]>([]);
   const { toast } = useToast();
   const id = rawId ?? '';
   useAsyncEffect(async function () {
+    const networks = await client.vm.getNetworks.query();
+    setNetworkAdapters(networks.map((x) => ({ name: x.name, uuid: x.uuid })));
+    {
+      const switches = await client.system.listSwitches.query();
+      console.log('switches', switches);
+      setSwitches(
+        switches.map((s) => ({
+          name: s.name,
+        }))
+      );
+    }
     try {
-      const networks = await client.vm.getNetworks.query();
-      setNetworkAdapters(networks.map((x) => ({ name: x.name, uuid: x.uuid })));
       const operatingSystems = await client.vm.listOperatingSystems.query();
       setOperatingSystems(operatingSystems);
     } catch (exc) {
@@ -289,6 +299,50 @@ export default function ShowVm() {
                       newName: definition.name,
                     });
                   }
+
+                  const usedBridgeNames = (differences.devices ?? [])
+                    .map((d) =>
+                      d.deviceType === 'interface' &&
+                      d.interfaceType === 'network'
+                        ? d.sourceNetwork
+                        : null
+                    )
+                    .filter((x) => x !== null) as string[];
+
+                  // Automatically add networks for bridges without network.
+                  if (usedBridgeNames.length > 0) {
+                    //const switches = await client.system.listSwitches.query();
+                    const networks = await client.vm.getNetworks.query();
+                    console.log({ usedBridgeNames, networks });
+                    for (const usedBridgeName of usedBridgeNames) {
+                      if (!usedBridgeName) continue;
+                      if (!networks.some((n) => n.bridge === usedBridgeName)) {
+                        // Create network for the used bridge.
+                        const uuid =
+                          await client.vm.setNetworkDefinition.mutate({
+                            name: usedBridgeName,
+                            bridge: {
+                              name: usedBridgeName,
+                            },
+                            forward: {
+                              mode: 'bridge',
+                            },
+                            description:
+                              'From Hyparvisor automatically created' +
+                              'network for bridge "' +
+                              usedBridgeName +
+                              '"',
+                            openvswitch: true,
+                          });
+                        await client.vm.setNetworkAutostart.mutate({
+                          uuid,
+                          autostart: true,
+                        });
+                        await client.vm.startNetwork.mutate({ uuid });
+                      }
+                    }
+                  }
+
                   await client.vm.setDefinition.mutate(differences);
 
                   if (!id || sourceDefinition?.name !== definition.name) {
@@ -308,7 +362,7 @@ export default function ShowVm() {
                   });
                 }}
               >
-                <Save />
+                <SaveIcon />
               </Button>
             )}
             <div
@@ -679,7 +733,7 @@ export default function ShowVm() {
                               });
                             }}
                           >
-                            <Save className="mr-2 inline-block" />
+                            <SaveIcon className="mr-2 inline-block" />
                             Add Floppy Drive
                           </DropdownMenuItem>
                         </DropdownMenuSubContent>
@@ -692,6 +746,22 @@ export default function ShowVm() {
                       </DropdownMenuSubTrigger>
                       <DropdownMenuPortal>
                         <DropdownMenuSubContent>
+                          {switches.map((s) => (
+                            <DropdownMenuItem
+                              key={s.name}
+                              onClick={async () => {
+                                addDeviceToDefinition({
+                                  deviceType: 'interface',
+                                  interfaceType: 'network',
+                                  model: 'virtio',
+                                  sourceNetwork: s.name,
+                                });
+                              }}
+                            >
+                              <ArrowRightLeftIcon className="mr-2 inline-block" />
+                              {s.name}
+                            </DropdownMenuItem>
+                          ))}
                           {networkAdapters.map((network) => (
                             <DropdownMenuItem
                               key={network.uuid}
@@ -756,9 +826,15 @@ export default function ShowVm() {
                     device.deviceType === 'interface' &&
                     device.interfaceType === 'network'
                   ) {
-                    key = `network@${device.macAddress}`;
-                    text = `${device.macAddress} -> ${device.sourceNetwork} ${device.alias}`;
-                    icon = <NetworkIcon />;
+                    if (device.sourceBridge) {
+                      key = `newtork-switch@${device.sourceBridge}`;
+                      text = `${device.sourceBridge}`;
+                      icon = <ArrowRightLeftIcon />;
+                    } else {
+                      key = `network@${device.macAddress}`;
+                      text = `${device.macAddress} -> ${device.sourceNetwork} ${device.alias}`;
+                      icon = <NetworkIcon />;
+                    }
                   }
                   if (device.deviceType === 'input') {
                     key = `input@?`;
