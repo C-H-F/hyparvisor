@@ -224,8 +224,8 @@ export const vmRouter = trpc.router({
       const state = /State:\s+(.*)\n/i.exec(response)?.[1] ?? '';
       const cpus = +(/CPU\(s\):\s+(.*)\n/i.exec(response)?.[1] ?? '');
       const cpuTime = /CPU time:\s+(.*)\n/i.exec(response)?.[1] ?? '';
-      const maxMemory = /Max memory:\s+(.*)\n/i.exec(response)?.[1] ?? '';
-      const usedMemory = /Used memory:\s+(.*)\n/i.exec(response)?.[1] ?? '';
+      const maxMemory = (/Max memory:\s+(.*)\n/i.exec(response)?.[1] ?? '').trim();
+      const usedMemory = (/Used memory:\s+(.*)\n/i.exec(response)?.[1] ?? '').trim();
       const persistent =
         (/Persistent:\s+(.*)\n/i.exec(response)?.[1] ?? '') === 'yes';
       const autostart =
