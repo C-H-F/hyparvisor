@@ -32,6 +32,8 @@ export const vmDefinition = z.object({
   devices: device.array(),
   osId: z.string().optional().nullable(),
   bootDevices: bootDevice.array().optional(),
+  acpi: z.boolean().optional(),
+  apic: z.boolean().optional(),
   osType: z
     .union([
       z.literal('hvm'),
@@ -99,6 +101,8 @@ export function parseVmDefinition(xmlData: any): VmDefinition {
     osType: vmDefinition.shape.osType.parse(osType ?? 'hvm'),
     osArch: vmDefinition.shape.osArch.parse(osArch ?? 'x86_64'),
     bootDevices,
+    acpi: !!xmlData?.features?.acpi,
+    apic: !!xmlData?.features?.apic,
   };
 }
 
@@ -136,6 +140,14 @@ export function serializeVmDefinition(def: Partial<VmDefinition>): any {
         'libosinfo:os': { '@id': def.osId },
       };
     }
+  }
+  if (def.acpi) {
+    result.features = result.features || {};
+    result.features.acpi = {};
+  }
+  if (def.apic) {
+    result.features = result.features || {};
+    result.features.apic = {};
   }
 
   //TODO use seiralize... functions here!

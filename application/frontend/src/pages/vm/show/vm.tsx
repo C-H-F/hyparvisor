@@ -156,6 +156,8 @@ export default function ShowVm() {
         osId: 'unknown',
         osArch: 'x86_64',
         osType: 'hvm',
+        acpi: true,
+        apic: true,
       };
       setDefinition(definition);
       setSourceDefinition(definition);
