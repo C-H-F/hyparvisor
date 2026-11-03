@@ -7,7 +7,9 @@ time_zone=""
 username="user"
 userpass="password"
 hostname="hyparvisor"
+boot_mode=""
 efi=false
+booted_efi=false
 help=false
 
 #Argument parsing. (Source: https://stackoverflow.com/a/62616466/5604118)
@@ -39,6 +41,9 @@ if [ "$#" != 0 ]; then
           userpass=""
         fi
         ;;
+      -b|--boot-mode) assert_arg "$1" "$opt"
+        boot_mode="$1"
+        shift;;
       --help)
         help=true
         ;;
@@ -72,13 +77,30 @@ if [ "$help" = true ]; then
   echo "  Username for the user of the new system"
   echo "-p | --password"
   echo "  Password for the user. Providing no password leads to an interactive prompt."
+  echo "-b | --boot-mode"
+  echo "  Boot mode of the new system: efi or bios."
+  echo "  Defaults to the mode the installation disk was booted in."
   echo "--help"
   echo "  Print this help and exit"
   exit 0
 fi
 
 if [ -d "/sys/firmware/efi" ]; then
-  efi=true
+  booted_efi=true
+fi
+
+case "$boot_mode" in
+  "")   efi="$booted_efi";;
+  efi)  efi=true;;
+  bios) efi=false;;
+  *)    usage_error "invalid boot mode: '$boot_mode' (expected efi or bios)";;
+esac
+
+if [ "$efi" = true ] && [ "$booted_efi" = false ]; then
+  echo "NOTE: Installing for EFI from a BIOS boot. No firmware boot entry can be created."
+  echo "      The system has to start through the default path EFI/BOOT/BOOTX64.EFI."
+elif [ "$efi" = false ] && [ "$booted_efi" = true ]; then
+  echo "NOTE: Installing for BIOS from a UEFI boot. The firmware needs legacy boot (CSM) enabled."
 fi
 
 if [ "$keyboard_layout" != "" ]; then
@@ -122,21 +144,38 @@ done
 
 echo "Formatting disk $disk"
 if [ "$efi" = true ]; then
-  parted -s "${disk}" "mklabel" "gpt" "mkpart" "EFI" "fat32" "1MiB" "1025MiB" "set 1 esp on" "mkpart" "system" "ext4" "1025MiB" "100%"
+  parted -s "${disk}" "mklabel" "gpt" "mkpart" "EFI" "fat32" "1MiB" "1025MiB" "set 1 esp on" "mkpart" "system" "btrfs" "1025MiB" "100%"
   udevadm settle
   mkfs.msdos -F 32 "${diskP1}"
-  mkfs.ext4 -O "^64bit,^metadata_csum" -qF "${diskP2}"
-  mount "${diskP2}" "/mnt"
-  mkdir /mnt/boot
-  mount "${diskP1}" "/mnt/boot"
 else
-  parted -s "$disk" "mklabel" "msdos" "mkpart" "primary" "ext4" "1MiB" "100%"
+  # Syslinux reads the kernel from a separate ext4 partition, so it does not
+  # depend on the btrfs layout of the root file system.
+  parted -s "$disk" "mklabel" "msdos" "mkpart" "primary" "ext4" "1MiB" "1025MiB" "mkpart" "primary" "btrfs" "1025MiB" "100%"
   parted -s "$disk" "set" "1" "boot" "on"
   udevadm settle
   mkfs.ext4 -O "^64bit,^metadata_csum" -qF "${diskP1}"
-  mount "${diskP1}" "/mnt"
 fi
+mkfs.btrfs -qf -L "hyparvisor" "${diskP2}"
 
+# Flat subvolume layout: Only @ is part of a root snapshot. Rolling it back
+# leaves home directories, logs, the package cache and VM images untouched.
+mount "${diskP2}" "/mnt"
+for subvolume in @ @home @log @pkg @images; do
+  btrfs -q subvolume create "/mnt/${subvolume}"
+done
+umount "/mnt"
+
+btrfs_options="noatime,compress=zstd:1"
+mount -o "subvol=@,${btrfs_options}" "${diskP2}" "/mnt"
+mkdir -p /mnt/boot /mnt/home /mnt/var/log /mnt/var/cache/pacman/pkg /mnt/var/lib/libvirt/images
+mount -o "subvol=@home,${btrfs_options}" "${diskP2}" "/mnt/home"
+mount -o "subvol=@log,${btrfs_options}" "${diskP2}" "/mnt/var/log"
+mount -o "subvol=@pkg,${btrfs_options}" "${diskP2}" "/mnt/var/cache/pacman/pkg"
+mount -o "subvol=@images,${btrfs_options}" "${diskP2}" "/mnt/var/lib/libvirt/images"
+mount "${diskP1}" "/mnt/boot"
+
+# Disable copy-on-write for new VM images. It would fragment them heavily.
+chattr +C /mnt/var/lib/libvirt/images
 
 if ! mountpoint -q -- "/mnt"; then
   echo >&2 "/mnt is not a mount point!"
@@ -145,7 +184,7 @@ fi
 
 # INSTALLATION
 
-pacstrap /mnt base linux linux-firmware nano
+pacstrap /mnt base linux-lts linux-firmware btrfs-progs nano
 genfstab -U /mnt >> /mnt/etc/fstab
 
 export TARGET_USER="$username"
@@ -196,14 +235,17 @@ if [ "$TARGET_EFI" = true ]; then
   cp -r /usr/lib/syslinux/efi64/* /boot/EFI/syslinux
   cp /usr/share/syslinux/syslinux.cfg /boot/EFI/syslinux/syslinux.cfg
 
-  # Delete old syslinux entries.
-  boot_nums=$(efibootmgr | grep "Syslinux" | cut -b 5-8)
-  for num in $boot_nums; do
-    echo "Deleting existing EFI boot entry $num (Syslinux)"
-    efibootmgr --bootnum "$num" --delete-bootnum || true
-  done
+  # EFI variables only exist when the installation disk was booted in UEFI mode.
+  if [ -d /sys/firmware/efi/efivars ]; then
+    # Delete old syslinux entries.
+    boot_nums=$(efibootmgr | grep "Syslinux" | cut -b 5-8)
+    for num in $boot_nums; do
+      echo "Deleting existing EFI boot entry $num (Syslinux)"
+      efibootmgr --bootnum "$num" --delete-bootnum || true
+    done
 
-  efibootmgr --create --disk "${TARGET_DISK}" --part 1 --loader /EFI/syslinux/syslinux.efi --label "Syslinux" --unicode
+    efibootmgr --create --disk "${TARGET_DISK}" --part 1 --loader /EFI/syslinux/syslinux.efi --label "Syslinux" --unicode
+  fi
 else
   mkdir /boot/syslinux
   cp -r /usr/lib/syslinux/* /boot/syslinux/
@@ -228,17 +270,17 @@ escDiskP2=$( echo "$diskP2" | sed -e "s/\//\\\\\//g" )
 
 if [ "$efi" = true ]; then
   syslinux_config="/mnt/boot/EFI/syslinux/syslinux.cfg"
-  root_dev="${diskP2}"
-  kernel_path="../../vmlinuz-linux"
-  initrd_path="../../initramfs-linux"
+  kernel_path="../../vmlinuz-linux-lts"
+  initrd_path="../../initramfs-linux-lts"
   # NOTE: reboot and poweroff won't work in EFI.
   # Use systemd-boot for EFI in the future.
 else
   syslinux_config="/mnt/boot/syslinux/syslinux.cfg"
-  root_dev="${diskP1}"
-  kernel_path="../vmlinuz-linux"
-  initrd_path="../initramfs-linux"
+  kernel_path="../vmlinuz-linux-lts"
+  initrd_path="../initramfs-linux-lts"
 fi
+root_dev="${diskP2}"
+kernel_options="root=${root_dev} rootflags=subvol=@ rw"
 
 cp "${syslinux_config}" "${syslinux_config}.BKP"
 cat <<EOF > "${syslinux_config}"
@@ -252,13 +294,13 @@ LABEL hyparvisor
   MENU LABEL ${hostname}
   LINUX ${kernel_path}
   INITRD ${initrd_path}.img
-  APPEND root=${root_dev} rw
+  APPEND ${kernel_options}
 
 LABEL hyparvisorfallback
   MENU LABEL ${hostname} Fallback
   LINUX ${kernel_path}
   INITRD ${initrd_path}-fallback.img
-  APPEND root=${root_dev} rw
+  APPEND ${kernel_options}
 
 LABEL reboot
   MENU LABEL Reboot
@@ -268,5 +310,11 @@ LABEL poweroff
   MENU LABEL Poweroff
   COM32 poweroff.c32
 EOF
+
+# Without a firmware boot entry the system has to start through the default path.
+if [ "$efi" = true ] && [ "$booted_efi" = false ]; then
+  cp -r /mnt/boot/EFI/syslinux /mnt/boot/EFI/BOOT
+  mv /mnt/boot/EFI/BOOT/syslinux.efi /mnt/boot/EFI/BOOT/BOOTX64.EFI
+fi
 
 reboot
