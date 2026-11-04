@@ -260,17 +260,19 @@ if [ "$efi" = true ]; then
   mkdir -p /mnt/boot/loader/entries
   cat <<EOF > /mnt/boot/loader/loader.conf
 default hyparvisor.conf
-timeout 1
+timeout 3
 editor no
 EOF
   cat <<EOF > /mnt/boot/loader/entries/hyparvisor.conf
 title ${hostname}
+sort-key hyparvisor-1
 linux /vmlinuz-linux-lts
 initrd /initramfs-linux-lts.img
 options ${kernel_options}
 EOF
   cat <<EOF > /mnt/boot/loader/entries/hyparvisor-fallback.conf
 title ${hostname} Fallback
+sort-key hyparvisor-3
 linux /vmlinuz-linux-lts
 initrd /initramfs-linux-lts-fallback.img
 options ${kernel_options}
@@ -282,13 +284,16 @@ PROMPT 0
 UI menu.c32
 MENU TITLE Hyparvisor
 
-TIMEOUT 10
+TIMEOUT 30
 DEFAULT hyparvisor
 LABEL hyparvisor
   MENU LABEL ${hostname}
   LINUX ../vmlinuz-linux-lts
   INITRD ../initramfs-linux-lts.img
   APPEND ${kernel_options}
+
+# BEGIN HYPARVISOR SNAPSHOTS
+# END HYPARVISOR SNAPSHOTS
 
 LABEL hyparvisorfallback
   MENU LABEL ${hostname} Fallback

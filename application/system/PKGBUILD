@@ -93,6 +93,7 @@ package() {
   
   # /usr/lib/hyparvisor/scripts
   install -Dm700 "system/usr/lib/hyparvisor/scripts/manage-repo.sh" "$pkgdir/usr/lib/hyparvisor/scripts/manage-repo.sh"
+  install -Dm700 "system/usr/lib/hyparvisor/scripts/boot-snapshot.sh" "$pkgdir/usr/lib/hyparvisor/scripts/boot-snapshot.sh"
 
   # /usr/share/hyparvisor/html
   install -d "$pkgdir/usr/share/$pkgname/html"

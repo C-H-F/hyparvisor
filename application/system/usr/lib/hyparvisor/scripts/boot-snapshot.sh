@@ -1,0 +1,241 @@
+#!/bin/bash
+# Manages bootable snapshots of the root file system.
+#
+# A snapshot consists of a writable btrfs snapshot of @, a copy of the kernel
+# and initramfs on /boot and an entry in the boot menu. The boot loader cannot
+# read btrfs, so the kernel of each snapshot has to stay on /boot. Everything
+# except the last step is the same for systemd-boot and Syslinux.
+set -euo pipefail
+
+BOOT_DIR="/boot"
+SNAPSHOT_DIR="$BOOT_DIR/snapshots"
+ENTRIES_DIR="$BOOT_DIR/loader/entries"
+LOADER_CONF="$BOOT_DIR/loader/loader.conf"
+SYSLINUX_CFG="$BOOT_DIR/syslinux/syslinux.cfg"
+SYSLINUX_BEGIN="# BEGIN HYPARVISOR SNAPSHOTS"
+SYSLINUX_END="# END HYPARVISOR SNAPSHOTS"
+KERNEL="vmlinuz-linux-lts"
+INITRAMFS="initramfs-linux-lts.img"
+ROOT_SUBVOLUME="@"
+SNAPSHOT_SUBVOLUMES="@snapshots"
+KEEP=3
+
+top=""
+created_id=""
+
+die() {
+  echo >&2 "boot-snapshot: $1"
+  exit 1
+}
+
+usage() {
+  echo "Usage: $0 create | list | remove <id>"
+  exit 2
+}
+
+on_exit() {
+  local status=$?
+  trap - EXIT
+  if [ -n "$created_id" ]; then
+    echo >&2 "boot-snapshot: Removing incomplete snapshot $created_id"
+    rm -rf "${SNAPSHOT_DIR:?}/.tmp-$created_id" "${SNAPSHOT_DIR:?}/$created_id" || true
+    btrfs -q subvolume delete "$top/$SNAPSHOT_SUBVOLUMES/$created_id" || true
+  fi
+  if [ -n "$top" ]; then
+    umount "$top" || true
+    rmdir "$top" || true
+  fi
+  exit "$status"
+}
+trap on_exit EXIT
+
+require_root() {
+  [ "$(id -u)" = 0 ] || die "Must be run as root."
+}
+
+require_btrfs() {
+  [ "$(findmnt -no FSTYPE /)" = "btrfs" ] || die "The root file system is not btrfs."
+}
+
+detect_loader() {
+  if [ -f "$LOADER_CONF" ]; then
+    echo "systemd-boot"
+  elif [ -f "$SYSLINUX_CFG" ]; then
+    echo "syslinux"
+  else
+    die "No supported boot loader configuration found on $BOOT_DIR."
+  fi
+}
+
+# Prints the subvolume the system is running from, for example @ or
+# @snapshots/20261104-120000.
+current_subvolume() {
+  local fsroot
+  fsroot="$(findmnt -no FSROOT /)"
+  echo "${fsroot#/}"
+}
+
+mount_top_level() {
+  local source
+  source="$(findmnt -no SOURCE /)"
+  top="$(mktemp -d /run/hyparvisor-snapshot.XXXXXX)"
+  mount -o subvolid=5 "${source%%[*}" "$top"
+}
+
+# Prints all snapshot ids, newest first.
+list_ids() {
+  local dir
+  [ -d "$SNAPSHOT_DIR" ] || return 0
+  for dir in "$SNAPSHOT_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    basename "$dir"
+  done | sort -r
+}
+
+# Prints the kernel command line of the running system for the given snapshot.
+snapshot_options() {
+  local id="$1" token options=""
+  # shellcheck disable=SC2013
+  for token in $(cat /proc/cmdline); do
+    case "$token" in
+      BOOT_IMAGE=*|initrd=*|rootflags=*) ;;
+      *) options+="$token " ;;
+    esac
+  done
+  echo "${options}rootflags=subvol=$SNAPSHOT_SUBVOLUMES/$id"
+}
+
+write_systemd_boot_entries() {
+  local title="$1" id
+  mkdir -p "$ENTRIES_DIR"
+  rm -f "$ENTRIES_DIR"/hyparvisor-snapshot-*.conf
+  for id in $(list_ids); do
+    cat <<EOF > "$ENTRIES_DIR/hyparvisor-snapshot-$id.conf"
+title $title Snapshot $id
+sort-key hyparvisor-2
+version $id
+linux /snapshots/$id/$KERNEL
+initrd /snapshots/$id/$INITRAMFS
+options $(cat "$SNAPSHOT_DIR/$id/options")
+EOF
+  done
+}
+
+write_syslinux_entries() {
+  local title="$1" id block result
+  grep -qxF "$SYSLINUX_BEGIN" "$SYSLINUX_CFG" && grep -qxF "$SYSLINUX_END" "$SYSLINUX_CFG" \
+    || die "$SYSLINUX_CFG does not contain the snapshot markers."
+  block="$(mktemp)"
+  result="$SYSLINUX_CFG.new"
+  for id in $(list_ids); do
+    cat <<EOF >> "$block"
+LABEL hyparvisorsnapshot$id
+  MENU LABEL $title Snapshot $id
+  LINUX ../snapshots/$id/$KERNEL
+  INITRD ../snapshots/$id/$INITRAMFS
+  APPEND $(cat "$SNAPSHOT_DIR/$id/options")
+
+EOF
+  done
+  sed -e "/^$SYSLINUX_BEGIN\$/,/^$SYSLINUX_END\$/{/^$SYSLINUX_BEGIN\$/!{/^$SYSLINUX_END\$/!d}}" \
+    -e "/^$SYSLINUX_BEGIN\$/r $block" "$SYSLINUX_CFG" > "$result"
+  rm -f "$block"
+  mv "$result" "$SYSLINUX_CFG"
+}
+
+write_entries() {
+  local title
+  title="$(cat /etc/hostname 2>/dev/null || echo hyparvisor)"
+  case "$(detect_loader)" in
+    systemd-boot) write_systemd_boot_entries "$title" ;;
+    syslinux) write_syslinux_entries "$title" ;;
+  esac
+}
+
+delete_snapshot() {
+  local id="$1"
+  rm -rf "${SNAPSHOT_DIR:?}/$id"
+  write_entries
+  btrfs -q subvolume delete "$top/$SNAPSHOT_SUBVOLUMES/$id"
+  echo "Removed snapshot $id"
+}
+
+# Removes old snapshots until the given number of bytes is free on /boot.
+ensure_boot_space() {
+  local needed="$1" oldest
+  while [ "$(df --output=avail -B1 "$BOOT_DIR" | tail -n 1)" -lt "$needed" ]; do
+    oldest="$(list_ids | tail -n 1)"
+    [ -n "$oldest" ] || die "Not enough free space on $BOOT_DIR."
+    delete_snapshot "$oldest"
+  done
+}
+
+cmd_create() {
+  local id needed extra
+  require_root
+  require_btrfs
+  detect_loader > /dev/null
+  [ "$(current_subvolume)" = "$ROOT_SUBVOLUME" ] \
+    || die "Snapshots can only be created while running from $ROOT_SUBVOLUME."
+  [ -f "$BOOT_DIR/$KERNEL" ] || die "$BOOT_DIR/$KERNEL not found."
+  [ -f "$BOOT_DIR/$INITRAMFS" ] || die "$BOOT_DIR/$INITRAMFS not found."
+
+  id="$(date +%Y%m%d-%H%M%S)"
+  [ ! -e "$SNAPSHOT_DIR/$id" ] || die "Snapshot $id already exists."
+
+  mount_top_level
+  [ -d "$top/$ROOT_SUBVOLUME" ] || die "Subvolume $ROOT_SUBVOLUME not found."
+
+  needed=$(( $(stat -c %s "$BOOT_DIR/$KERNEL") + $(stat -c %s "$BOOT_DIR/$INITRAMFS") + 1048576 ))
+  ensure_boot_space "$needed"
+
+  mkdir -p "$top/$SNAPSHOT_SUBVOLUMES" "$SNAPSHOT_DIR"
+  created_id="$id"
+  btrfs -q subvolume snapshot "$top/$ROOT_SUBVOLUME" "$top/$SNAPSHOT_SUBVOLUMES/$id"
+
+  # The final name only appears after all files were written completely.
+  mkdir "$SNAPSHOT_DIR/.tmp-$id"
+  cp "$BOOT_DIR/$KERNEL" "$BOOT_DIR/$INITRAMFS" "$SNAPSHOT_DIR/.tmp-$id/"
+  snapshot_options "$id" > "$SNAPSHOT_DIR/.tmp-$id/options"
+  sync
+  mv "$SNAPSHOT_DIR/.tmp-$id" "$SNAPSHOT_DIR/$id"
+  write_entries
+  sync
+  created_id=""
+  echo "Created snapshot $id"
+
+  for extra in $(list_ids | tail -n +$(( KEEP + 1 ))); do
+    delete_snapshot "$extra"
+  done
+  sync
+}
+
+cmd_list() {
+  local id marker current
+  current="$(current_subvolume)"
+  for id in $(list_ids); do
+    marker=" "
+    [ "$current" != "$SNAPSHOT_SUBVOLUMES/$id" ] || marker="*"
+    echo "$marker $id"
+  done
+}
+
+cmd_remove() {
+  local id="${1:-}"
+  require_root
+  require_btrfs
+  [[ "$id" =~ ^[0-9]{8}-[0-9]{6}$ ]] || usage
+  [ -d "$SNAPSHOT_DIR/$id" ] || die "Snapshot $id not found."
+  [ "$(current_subvolume)" != "$SNAPSHOT_SUBVOLUMES/$id" ] \
+    || die "Snapshot $id is currently running."
+  mount_top_level
+  delete_snapshot "$id"
+  sync
+}
+
+case "${1:-}" in
+  create) cmd_create ;;
+  list) cmd_list ;;
+  remove) cmd_remove "${2:-}" ;;
+  *) usage ;;
+esac

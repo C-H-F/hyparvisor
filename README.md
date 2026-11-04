@@ -41,6 +41,18 @@ sudo systemctl enable --now hyparvisor
 
 Hyparvisor listens on port 80. Log in as `root`. You have to choose a new password at the first login.
 
+## Boot snapshots
+
+On Btrfs installations created by `setup.sh` you can create snapshots of the system, which are selectable in the boot menu. Each snapshot has its own copy of the kernel, and the newest three are kept. This works the same with systemd-boot and Syslinux.
+
+```
+sudo /usr/lib/hyparvisor/scripts/boot-snapshot.sh create
+sudo /usr/lib/hyparvisor/scripts/boot-snapshot.sh list
+sudo /usr/lib/hyparvisor/scripts/boot-snapshot.sh remove <id>
+```
+
+A snapshot is writable and changes once you boot from it. Snapshots are not created automatically yet, and installations made before this feature need the snapshot markers in `syslinux.cfg`.
+
 ## More
 
 - [Screenshots](./docs/screenshots/)
