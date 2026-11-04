@@ -4,16 +4,42 @@ A **work in progress** web interface for managing libvirt on Arch Linux.
 
 ## Installation
 
-You can directly install Hyparvisor through your Archlinux installation disk by invoking the following command. To change the keyboardlayout before entering the main command you can use loadkeys followed by your keyboard layout (e.g. `loadkeys de`).
+### 1. Install the base system
+
+Boot the Arch Linux installation disk and run the following command. To change the keyboard layout first, use `loadkeys` followed by your layout (e.g. `loadkeys de`).
+
+**This erases the entire drive.**
 
 ```bash
-curl -Ls https://raw.githubusercontent.com/C-H-F/hyparvisor/main/setup.sh | bash -s -- -d /dev/sda -k de
+curl -Ls https://raw.githubusercontent.com/C-H-F/hyparvisor/main/setup.sh | bash -s -- -d /dev/sda -k de -p
 ```
 
-This installs a minimal Archlinux system on your entire drive /dev/sda using a german keyboard-layout. Just replace the drive and keyboard layout as needed.
+This installs a minimal Arch Linux system on `/dev/sda` using a German keyboard layout. Replace the drive and keyboard layout as needed.
 
-After the system reboots ensure that it boots from your hard drive.
-Call `/opt/hyparvisor/update.sh` to install the application. (A permanent internet connection is required while this script is running!)
+`-p` asks for the password of the new user. Without `-p` the password is `password`. The default username is `user`. See `setup.sh --help` for all options.
+
+After the system reboots, ensure that it boots from your hard drive.
+
+### 2. Install Hyparvisor
+
+Hyparvisor is installed as a pacman package. Build it as described in [Building](#building) and serve it from your build machine:
+
+```
+cd application
+bun run serve
+```
+
+Then install and start it on the new system:
+
+```
+sudo pacman -U http://<build-machine>:3000/<package>.pkg.tar.zst
+sudo pacman -S --needed base-devel
+sudo systemctl enable --now hyparvisor
+```
+
+`base-devel` is required to install features from the web interface.
+
+Hyparvisor listens on port 80. Log in as `root`. You have to choose a new password at the first login.
 
 ## More
 
@@ -21,50 +47,39 @@ Call `/opt/hyparvisor/update.sh` to install the application. (A permanent intern
 
 ## Building
 
-This repository manages all its tools via proto. Proto ensures that the correct version of every tool is used in order to bild the application.
+This repository pins its build tools via proto, which ensures that the correct version of Bun is used.
 
-**Installing proto on Debian Linux and derivatives:**
+**Installing proto:**
 
-The required versions of node, npm, bun, act can simply be installed using [proto](https://moonrepo.dev/docs/proto/install).
+proto requires `git`, `unzip`, `gzip` and `xz`. See the [proto documentation](https://moonrepo.dev/docs/proto/install) for details.
 
 ```
-sudo apt install git unzip gzip xz-utils
 curl -fsSL https://moonrepo.dev/install/proto.sh | bash
 ```
 
-For _building the backend_ you also need:
-
-```
-sudo apt install build-essential make python3
-```
-
-**Checking out the source:**
+**Checking out the source and installing Bun:**
 
 ```
 git clone https://github.com/C-H-F/hyparvisor.git
-```
-
-**Install dependencies:**
-
-```
 cd hyparvisor
 proto use
 ```
 
-**Building the frontend:**
+**Building the application:**
 
 ```
-cd application/frontend
+cd application
 bun install --frozen-lockfile
-npm run build
-cd ../..
+bun run deploy
 ```
 
-**Building the backend:**
+The result is placed in `application/_dist`.
+
+**Building the pacman package (Arch Linux only):**
 
 ```
-cd application/backend
-bun install --frozen-lockfile
-npm run build
-cd ../..
+cd application/system
+makepkg -s
 ```
+
+This builds the latest commit of your local repository, not uncommitted changes. The package is placed in `application/system`.
