@@ -27,10 +27,7 @@ async function updateDomainActions() {
       // virsh might not be installed!
       // Catch this case by returning an empty array here.
       if (!errShown) {
-        if (
-          'stderr' in err &&
-          err.stderr.indexOf('virsh: command not found') >= 0
-        ) {
+        if (err.code === 'ENOENT') {
           console.warn('virsh not installed!');
         } else console.error('Error listing VMs', err);
         errShown = true;

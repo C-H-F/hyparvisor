@@ -1,9 +1,9 @@
 import { promisify } from 'util';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { vmState } from './models/vm.js';
 import { z } from 'zod';
 
-export const execAsync = promisify(exec);
+export const execFileAsync = promisify(execFile);
 
 export const instance = z.object({
   id: z.string().optional(),
@@ -13,7 +13,7 @@ export const instance = z.object({
 type Instance = z.infer<typeof instance>;
 
 export async function listAllVirtualMachines() {
-  const { stdout } = await execAsync('virsh list --all', {
+  const { stdout } = await execFileAsync('virsh', ['list', '--all'], {
     encoding: 'utf8',
   });
   const result = [] as Instance[];

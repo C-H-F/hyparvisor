@@ -1,6 +1,6 @@
 import { trpc } from '../trpc.js';
 import { z } from 'zod';
-import { exec, execSync } from 'child_process';
+import { execFile, execSync } from 'child_process';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { promisify } from 'util';
 import { TRPCError } from '@trpc/server';
@@ -38,7 +38,7 @@ import {
 import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
 export function setWebSocketShellRequestTokenFunction(
@@ -49,7 +49,7 @@ export function setWebSocketShellRequestTokenFunction(
 
 async function isUpdating() {
   try {
-    const response = await execAsync('pgrep -x pacman');
+    const response = await execFileAsync('pgrep', ['-x', 'pacman']);
     return response.stdout.trim() !== '';
   } catch {
     return false;
@@ -249,7 +249,7 @@ export const systemRouter = trpc.router({
       })
     )
     .query(async function () {
-      let { stdout: since } = await execAsync('uptime -s', {
+      let { stdout: since } = await execFileAsync('uptime', ['-s'], {
         encoding: 'utf8',
       });
       since = since.substring(0, since.length - 1);
@@ -319,7 +319,9 @@ export const systemRouter = trpc.router({
           message: 'Running updates...',
           code: 'TOO_MANY_REQUESTS',
         });
-      execAsync('sudo systemctl start hyparvisor-update').catch((_) => {});
+      execFileAsync('sudo', ['systemctl', 'start', 'hyparvisor-update']).catch(
+        (_) => {}
+      );
     }),
   //#endregion update
   //#region isUpdating
@@ -355,9 +357,11 @@ export const systemRouter = trpc.router({
     .output(z.string())
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      const response = await execAsync(
-        'tail -c +' + (+input.start + 1) + ' /var/log/hyparvisor-update.log'
-      );
+      const response = await execFileAsync('tail', [
+        '-c',
+        '+' + (+input.start + 1),
+        '/var/log/hyparvisor-update.log',
+      ]);
       return response.stdout;
     }),
   //#endregion getUpdateStatus
@@ -376,7 +380,7 @@ export const systemRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
-      execAsync('shutdown now', { encoding: 'utf8' });
+      execFileAsync('shutdown', ['now'], { encoding: 'utf8' });
     }),
   //#endregion shutdown
   //#region reboot
@@ -394,7 +398,7 @@ export const systemRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
-      execAsync('shutdown -r now', { encoding: 'utf8' });
+      execFileAsync('shutdown', ['-r', 'now'], { encoding: 'utf8' });
     }),
   //#endregion reboot
   //#region spawnShell
@@ -513,7 +517,7 @@ export const systemRouter = trpc.router({
     .output(zNetworkInterface.partial().array())
     .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
-      const { stdout } = await execAsync('ip -j link');
+      const { stdout } = await execFileAsync('ip', ['-j', 'link']);
 
       const data = JSON.parse(stdout);
 

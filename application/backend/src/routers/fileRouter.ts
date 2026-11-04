@@ -16,7 +16,7 @@ import { O_APPEND, O_CREAT } from 'node:constants';
 import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
-import { execAsync } from '../virshManager.js';
+import { execFileAsync } from '../virshManager.js';
 import { isCommandAvailable } from '../utils.js';
 
 async function getFsEntry(dir: string, name: string) {
@@ -103,16 +103,19 @@ export const fileRouter = trpc.router({
       try {
         db.insert(temporaries).values({ key }).run();
       } catch {}
-      Bun.spawn(['curl', '-Lso', dst, input.source], {
-        onExit: async (_, exitCode) => {
-          if (exitCode === 0) await rename(dst, input.destination);
-          else
-            try {
-              await rm(dst);
-            } catch {}
-          db.delete(temporaries).where(eq(temporaries.key, key)).run();
-        },
-      });
+      Bun.spawn(
+        ['curl', '-Lso', dst, '--proto', '=http,https', '--url', input.source],
+        {
+          onExit: async (_, exitCode) => {
+            if (exitCode === 0) await rename(dst, input.destination);
+            else
+              try {
+                await rm(dst);
+              } catch {}
+            db.delete(temporaries).where(eq(temporaries.key, key)).run();
+          },
+        }
+      );
     }),
   //#endregion download
   //#region get
@@ -181,16 +184,26 @@ export const fileRouter = trpc.router({
         protect: true,
       },
     })
-    .input(z.object({ path: z.string(), size: z.number() }))
+    .input(
+      z.object({
+        path: z.string().refine((value) => path.isAbsolute(value), {
+          message: 'Path must be absolute.',
+        }),
+        size: z.number(),
+      })
+    )
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync(
-        'qemu-img create -f qcow2 -o preallocation=falloc ' +
-          JSON.stringify(input.path) +
-          ' ' +
-          +input.size
-      );
+      await execFileAsync('qemu-img', [
+        'create',
+        '-f',
+        'qcow2',
+        '-o',
+        'preallocation=falloc',
+        input.path,
+        String(+input.size),
+      ]);
     }),
   //#endregion mkQcow2
   //#region mv

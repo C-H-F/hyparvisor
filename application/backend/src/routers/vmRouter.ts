@@ -14,7 +14,7 @@ import {
 } from '../models/vm.js';
 import { hrtime } from 'node:process';
 import {
-  execAsync,
+  execFileAsync,
   instance,
   listAllVirtualMachines,
   parseTable,
@@ -71,7 +71,7 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync('virsh start ' + escapeShellArgument(input.name));
+      await execFileAsync('virsh', ['start', '--domain', input.name]);
     }),
   //#endregion
   //#region stop
@@ -90,12 +90,11 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync(
-        'virsh ' +
-          (input.force ? 'destroy' : 'shutdown') +
-          ' ' +
-          escapeShellArgument(input.name)
-      );
+      await execFileAsync('virsh', [
+        input.force ? 'destroy' : 'shutdown',
+        '--domain',
+        input.name,
+      ]);
     }),
   //#endregion
   //#region pause
@@ -113,7 +112,7 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync('virsh suspend ' + escapeShellArgument(input.name));
+      await execFileAsync('virsh', ['suspend', '--domain', input.name]);
     }),
   //#endregion
   //#region resume
@@ -131,7 +130,7 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync('virsh resume ' + escapeShellArgument(input.name));
+      await execFileAsync('virsh', ['resume', '--domain', input.name]);
     }),
   //#endregion
   //#region list
@@ -167,9 +166,7 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync(
-        'virsh undefine --domain ' + escapeShellArgument(input.name)
-      );
+      await execFileAsync('virsh', ['undefine', '--domain', input.name]);
     }),
   //#endregion
   //#region rename
@@ -187,12 +184,13 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync(
-        'virsh domrename ' +
-          escapeShellArgument(input.oldName) +
-          ' ' +
-          escapeShellArgument(input.newName)
-      );
+      await execFileAsync('virsh', [
+        'domrename',
+        '--domain',
+        input.oldName,
+        '--new-name',
+        input.newName,
+      ]);
     }),
   //#endregion
   //#region getInfo
@@ -210,9 +208,11 @@ export const vmRouter = trpc.router({
     .output(vmInformation.partial())
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      const { stdout: response } = await execAsync(
-        'virsh dominfo ' + escapeShellArgument(input.name)
-      );
+      const { stdout: response } = await execFileAsync('virsh', [
+        'dominfo',
+        '--domain',
+        input.name,
+      ]);
 
       const id = z
         .number()
@@ -393,9 +393,10 @@ export const vmRouter = trpc.router({
         .array()
     )
     .query(async function () {
-      const { stdout } = await execAsync(
-        'osinfo-query os --fields=name,version,family,release-date,eol-date,id'
-      );
+      const { stdout } = await execFileAsync('osinfo-query', [
+        'os',
+        '--fields=name,version,family,release-date,eol-date,id',
+      ]);
       const result = [] as {
         name: string;
         version: string;
@@ -433,9 +434,13 @@ export const vmRouter = trpc.router({
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
       return await withFile(async function ({ path }) {
-        await execAsync(
-          'virsh screenshot ' + escapeShellArgument(input.name) + ' ' + path
-        );
+        await execFileAsync('virsh', [
+          'screenshot',
+          '--domain',
+          input.name,
+          '--file',
+          path,
+        ]);
         const content = await readFile(path);
         return 'data:image/png;base64,' + content.toString('base64');
       });
@@ -466,7 +471,11 @@ export const vmRouter = trpc.router({
         .array()
     )
     .query(async function () {
-      const { stdout } = await execAsync('virsh net-list --all --uuid');
+      const { stdout } = await execFileAsync('virsh', [
+        'net-list',
+        '--all',
+        '--uuid',
+      ]);
       const uuids = stdout.split('\n').filter((x) => x.trim().length > 0);
       const result = uuids.map(async (uuid) => {
         const result = {
@@ -477,9 +486,11 @@ export const vmRouter = trpc.router({
           persistent: false,
           bridge: '',
         };
-        const { stdout } = await execAsync(
-          'virsh net-info ' + escapeShellArgument(uuid)
-        );
+        const { stdout } = await execFileAsync('virsh', [
+          'net-info',
+          '--network',
+          uuid,
+        ]);
         result.name = /^Name:\s+(.*)\n/im.exec(stdout)?.[1] ?? '';
         result.uuid = /^UUID:\s+(.*)\n/im.exec(stdout)?.[1] ?? '';
         result.active =
@@ -670,9 +681,11 @@ export const vmRouter = trpc.router({
       await setNetworkXml(builder.build({ network: result }));
 
       if (definition.uuid) return definition.uuid;
-      const { stdout } = await execAsync(
-        'virsh net-uuid ' + escapeShellArgument(definition.name ?? '')
-      );
+      const { stdout } = await execFileAsync('virsh', [
+        'net-uuid',
+        '--network',
+        definition.name ?? '',
+      ]);
       return stdout.trim();
     }),
   //#endregion setNetworkDefinition
@@ -691,9 +704,7 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync(
-        'virsh net-undefine --network ' + escapeShellArgument(input.uuid)
-      );
+      await execFileAsync('virsh', ['net-undefine', '--network', input.uuid]);
     }),
   //#endregion setNetworkDefinition
   //#region setNetworkAutostart
@@ -711,11 +722,12 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync(
-        'virsh net-autostart --network ' +
-          escapeShellArgument(input.uuid) +
-          (input.autostart ? '' : ' --disable')
-      );
+      await execFileAsync('virsh', [
+        'net-autostart',
+        '--network',
+        input.uuid,
+        ...(input.autostart ? [] : ['--disable']),
+      ]);
     }),
   //#endregion setNetworkAutostart
   //#region startNetwork
@@ -733,12 +745,11 @@ export const vmRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await execAsync(
-        'virsh ' +
-          (input.start ?? true ? 'net-start' : 'net-destroy') +
-          ' --network ' +
-          escapeShellArgument(input.uuid)
-      );
+      await execFileAsync('virsh', [
+        input.start ?? true ? 'net-start' : 'net-destroy',
+        '--network',
+        input.uuid,
+      ]);
     }),
   //#endregion startNetwork
   //#region getVncToken
@@ -765,16 +776,18 @@ export const vmRouter = trpc.router({
 });
 
 async function getDomainXml(vm: string) {
-  const { stdout: xml } = await execAsync(
-    'virsh dumpxml ' + escapeShellArgument(vm)
-  );
+  const { stdout: xml } = await execFileAsync('virsh', [
+    'dumpxml',
+    '--domain',
+    vm,
+  ]);
   return xml;
 }
 async function setDomainXml(xml: string) {
   try {
     await withFile(async function ({ path }) {
       await writeFile(path, xml);
-      await execAsync('virsh define ' + escapeShellArgument(path));
+      await execFileAsync('virsh', ['define', '--file', path]);
     });
   } catch (exc) {
     console.log('EXC', exc);
@@ -784,9 +797,11 @@ async function setDomainXml(xml: string) {
   }
 }
 async function getNetworkXml(network: string) {
-  const { stdout: xml } = await execAsync(
-    'virsh net-dumpxml ' + escapeShellArgument(network)
-  );
+  const { stdout: xml } = await execFileAsync('virsh', [
+    'net-dumpxml',
+    '--network',
+    network,
+  ]);
   return xml;
 }
 
@@ -795,7 +810,7 @@ async function setNetworkXml(xml: string) {
     console.log('Setting networkXML', xml);
     await withFile(async function ({ path }) {
       await writeFile(path, xml);
-      await execAsync('virsh net-define ' + escapeShellArgument(path));
+      await execFileAsync('virsh', ['net-define', '--file', path]);
     });
   } catch (exc) {
     console.error('Failed to set network xml!', {
@@ -806,16 +821,12 @@ async function setNetworkXml(xml: string) {
   }
 }
 
-function escapeShellArgument(str: string) {
-  let result = JSON.stringify(str);
-  result = result.replaceAll(/\\n/g, '\n');
-  return result;
-}
-
 async function readMemStat(domain: string) {
-  const { stdout } = await execAsync(
-    'virsh dommemstat ' + escapeShellArgument(domain)
-  );
+  const { stdout } = await execFileAsync('virsh', [
+    'dommemstat',
+    '--domain',
+    domain,
+  ]);
   const result: Record<string, number> = {};
   const regex = /(\w+) ([0-9\.]+)/gm;
   let regexRes: RegExpExecArray | null;
@@ -823,9 +834,12 @@ async function readMemStat(domain: string) {
   return result;
 }
 async function readCpuStat(domain: string) {
-  const { stdout } = await execAsync(
-    'virsh cpu-stats ' + escapeShellArgument(domain) + ' --total'
-  );
+  const { stdout } = await execFileAsync('virsh', [
+    'cpu-stats',
+    '--domain',
+    domain,
+    '--total',
+  ]);
   const time = hrtime.bigint();
   const result: Record<string, number | bigint> = { time };
   let regexRes: RegExpExecArray | null;
@@ -835,9 +849,11 @@ async function readCpuStat(domain: string) {
 }
 
 async function getVcpuCount(domain: string) {
-  const { stdout } = await execAsync(
-    'virsh vcpucount ' + escapeShellArgument(domain)
-  );
+  const { stdout } = await execFileAsync('virsh', [
+    'vcpucount',
+    '--domain',
+    domain,
+  ]);
   const result = {
     maxLive: null as number | null,
     currentLive: null as number | null,
@@ -860,7 +876,7 @@ async function getVcpuCount(domain: string) {
   return result;
 }
 async function getHostCpuCount() {
-  const { stdout } = await execAsync('lscpu');
+  const { stdout } = await execFileAsync('lscpu');
   const result = {
     sockets: 0,
     cores: 0,
