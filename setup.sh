@@ -64,7 +64,7 @@ if [ "$help" = true ]; then
   echo "setup.sh"
   echo "========"
   echo ""
-  echo "Example: bash ./setup.sh -d /dev/sda -k de -h newhostname --efi"
+  echo "Example: bash ./setup.sh -d /dev/sda -k de -h newhostname"
   echo ""
   echo "-d | --disk"
   echo "  REQUIRED"
@@ -144,7 +144,7 @@ done
 
 echo "Formatting disk $disk"
 if [ "$efi" = true ]; then
-  parted -s "${disk}" "mklabel" "gpt" "mkpart" "EFI" "fat32" "1MiB" "1025MiB" "set 1 esp on" "mkpart" "system" "btrfs" "1025MiB" "100%"
+  parted -s "${disk}" "mklabel" "gpt" "mkpart" "EFI" "fat32" "1MiB" "1025MiB" "set" "1" "esp" "on" "mkpart" "system" "btrfs" "1025MiB" "100%"
   udevadm settle
   mkfs.msdos -F 32 "${diskP1}"
 else
@@ -190,7 +190,6 @@ genfstab -U /mnt >> /mnt/etc/fstab
 export TARGET_USER="$username"
 export TARGET_PASS="$userpass"
 export TARGET_EFI="$efi"
-export TARGET_DISK="$disk"
 export TARGET_TIMEZONE="$time_zone"
 export TARGET_HOSTNAME="$hostname"
 export TARGET_KEYBOARD="$keyboard_layout"
@@ -204,7 +203,7 @@ locale-gen
 [ -n "$TARGET_TIMEZONE" ] && ln -sf "/usr/share/zoneinfo/$TARGET_TIMEZONE" /etc/localtime
 hwclock --systohc
 
-pacman --noconfirm -S syslinux gptfdisk iwd sudo
+pacman --noconfirm -S iwd sudo
 useradd -m -G wheel -s /bin/bash "$TARGET_USER"
 sed -i 's/^# %wheel ALL=(ALL:ALL) ALL/%wheel ALL=(ALL:ALL) ALL/' /etc/sudoers
 
@@ -229,27 +228,15 @@ if [ -n "$TARGET_KEYBOARD" ]; then
   echo "KEYMAP=$TARGET_KEYBOARD" > /etc/vconsole.conf
 fi
 
+# Without a boot loader the system would not come up after the final reboot.
 if [ "$TARGET_EFI" = true ]; then
-  mkdir -p /boot/EFI/syslinux
-  pacman --noconfirm -S efibootmgr
-  cp -r /usr/lib/syslinux/efi64/* /boot/EFI/syslinux
-  cp /usr/share/syslinux/syslinux.cfg /boot/EFI/syslinux/syslinux.cfg
-
-  # EFI variables only exist when the installation disk was booted in UEFI mode.
-  if [ -d /sys/firmware/efi/efivars ]; then
-    # Delete old syslinux entries.
-    boot_nums=$(efibootmgr | grep "Syslinux" | cut -b 5-8)
-    for num in $boot_nums; do
-      echo "Deleting existing EFI boot entry $num (Syslinux)"
-      efibootmgr --bootnum "$num" --delete-bootnum || true
-    done
-
-    efibootmgr --create --disk "${TARGET_DISK}" --part 1 --loader /EFI/syslinux/syslinux.efi --label "Syslinux" --unicode
-  fi
+  bootctl install || exit 1
+  systemctl enable systemd-boot-update
 else
-  mkdir /boot/syslinux
+  pacman --noconfirm -S syslinux gptfdisk || exit 1
+  mkdir -p /boot/syslinux
   cp -r /usr/lib/syslinux/* /boot/syslinux/
-  syslinux-install_update -i -a -m
+  syslinux-install_update -i -a -m || exit 1
 fi
 
 chpasswd <<< "$TARGET_USER:$TARGET_PASS"
@@ -258,7 +245,6 @@ EOF
 unset TARGET_USER
 unset TARGET_PASS
 unset TARGET_EFI
-unset TARGET_DISK
 unset TARGET_TIMEZONE
 unset TARGET_HOSTNAME
 unset TARGET_KEYBOARD
@@ -268,22 +254,30 @@ escDiskP1=$( echo "$diskP1" | sed -e "s/\//\\\\\//g" )
 escDiskP2=$( echo "$diskP2" | sed -e "s/\//\\\\\//g" )
 
 
+kernel_options="root=${diskP2} rootflags=subvol=@ rw"
+
 if [ "$efi" = true ]; then
-  syslinux_config="/mnt/boot/EFI/syslinux/syslinux.cfg"
-  kernel_path="../../vmlinuz-linux-lts"
-  initrd_path="../../initramfs-linux-lts"
-  # NOTE: reboot and poweroff won't work in EFI.
-  # Use systemd-boot for EFI in the future.
+  mkdir -p /mnt/boot/loader/entries
+  cat <<EOF > /mnt/boot/loader/loader.conf
+default hyparvisor.conf
+timeout 1
+editor no
+EOF
+  cat <<EOF > /mnt/boot/loader/entries/hyparvisor.conf
+title ${hostname}
+linux /vmlinuz-linux-lts
+initrd /initramfs-linux-lts.img
+options ${kernel_options}
+EOF
+  cat <<EOF > /mnt/boot/loader/entries/hyparvisor-fallback.conf
+title ${hostname} Fallback
+linux /vmlinuz-linux-lts
+initrd /initramfs-linux-lts-fallback.img
+options ${kernel_options}
+EOF
 else
   syslinux_config="/mnt/boot/syslinux/syslinux.cfg"
-  kernel_path="../vmlinuz-linux-lts"
-  initrd_path="../initramfs-linux-lts"
-fi
-root_dev="${diskP2}"
-kernel_options="root=${root_dev} rootflags=subvol=@ rw"
-
-cp "${syslinux_config}" "${syslinux_config}.BKP"
-cat <<EOF > "${syslinux_config}"
+  cat <<EOF > "${syslinux_config}"
 PROMPT 0
 UI menu.c32
 MENU TITLE Hyparvisor
@@ -292,14 +286,14 @@ TIMEOUT 10
 DEFAULT hyparvisor
 LABEL hyparvisor
   MENU LABEL ${hostname}
-  LINUX ${kernel_path}
-  INITRD ${initrd_path}.img
+  LINUX ../vmlinuz-linux-lts
+  INITRD ../initramfs-linux-lts.img
   APPEND ${kernel_options}
 
 LABEL hyparvisorfallback
   MENU LABEL ${hostname} Fallback
-  LINUX ${kernel_path}
-  INITRD ${initrd_path}-fallback.img
+  LINUX ../vmlinuz-linux-lts
+  INITRD ../initramfs-linux-lts-fallback.img
   APPEND ${kernel_options}
 
 LABEL reboot
@@ -310,11 +304,6 @@ LABEL poweroff
   MENU LABEL Poweroff
   COM32 poweroff.c32
 EOF
-
-# Without a firmware boot entry the system has to start through the default path.
-if [ "$efi" = true ] && [ "$booted_efi" = false ]; then
-  cp -r /mnt/boot/EFI/syslinux /mnt/boot/EFI/BOOT
-  mv /mnt/boot/EFI/BOOT/syslinux.efi /mnt/boot/EFI/BOOT/BOOTX64.EFI
 fi
 
 reboot

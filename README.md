@@ -14,7 +14,7 @@ Boot the Arch Linux installation disk and run the following command. To change t
 curl -Ls https://raw.githubusercontent.com/C-H-F/hyparvisor/main/setup.sh | bash -s -- -d /dev/sda -k de -p
 ```
 
-This installs a minimal Arch Linux system on `/dev/sda` using a German keyboard layout. Replace the drive and keyboard layout as needed.
+This installs a minimal Arch Linux system on `/dev/sda` using a German keyboard layout. Replace the drive and keyboard layout as needed. UEFI systems use systemd-boot, BIOS systems use Syslinux. By default the boot mode of the installation disk is used. To choose it explicitly, add `--boot-mode efi` or `--boot-mode bios`.
 
 `-p` asks for the password of the new user. Without `-p` the password is `password`. The default username is `user`. See `setup.sh --help` for all options.
 
