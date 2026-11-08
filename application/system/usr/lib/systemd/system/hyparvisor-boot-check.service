@@ -1,0 +1,16 @@
+[Unit]
+Description=Check that Hyparvisor is reachable after boot
+Documentation=https://systemd.io/AUTOMATIC_BOOT_ASSESSMENT/
+# Only runs when the current boot entry counts its attempts (systemd-boot).
+# Without boot counting a failure would reboot into the same entry forever.
+ConditionPathExists=/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+After=hyparvisor.service network-online.target multi-user.target
+Before=boot-complete.target
+# A failed check reboots, which uses up one attempt of the boot entry.
+FailureAction=reboot
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=5min
+ExecStart=/usr/lib/hyparvisor/scripts/boot-check.sh

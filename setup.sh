@@ -254,16 +254,19 @@ escDiskP1=$( echo "$diskP1" | sed -e "s/\//\\\\\//g" )
 escDiskP2=$( echo "$diskP2" | sed -e "s/\//\\\\\//g" )
 
 
-kernel_options="root=${diskP2} rootflags=subvol=@ rw"
+# panic=10 reboots after a kernel panic, so a failed boot counts as an attempt.
+kernel_options="root=${diskP2} rootflags=subvol=@ rw panic=10"
 
 if [ "$efi" = true ]; then
   mkdir -p /mnt/boot/loader/entries
   cat <<EOF > /mnt/boot/loader/loader.conf
-default hyparvisor.conf
 timeout 3
 editor no
 EOF
-  cat <<EOF > /mnt/boot/loader/entries/hyparvisor.conf
+  # No default entry: systemd-boot then starts the first entry that is not
+  # marked as bad. The +3 counter allows three attempts before the next entry
+  # in the menu is used. boot-snapshot.sh arms it again before each update.
+  cat <<EOF > /mnt/boot/loader/entries/hyparvisor+3.conf
 title ${hostname}
 sort-key hyparvisor-1
 linux /vmlinuz-linux-lts

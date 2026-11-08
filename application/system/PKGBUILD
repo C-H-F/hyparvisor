@@ -94,6 +94,7 @@ package() {
   # /usr/lib/hyparvisor/scripts
   install -Dm700 "system/usr/lib/hyparvisor/scripts/manage-repo.sh" "$pkgdir/usr/lib/hyparvisor/scripts/manage-repo.sh"
   install -Dm700 "system/usr/lib/hyparvisor/scripts/boot-snapshot.sh" "$pkgdir/usr/lib/hyparvisor/scripts/boot-snapshot.sh"
+  install -Dm755 "system/usr/lib/hyparvisor/scripts/boot-check.sh" "$pkgdir/usr/lib/hyparvisor/scripts/boot-check.sh"
 
   # /usr/share/hyparvisor/html
   install -d "$pkgdir/usr/share/$pkgname/html"
@@ -118,6 +119,13 @@ package() {
   # /usr/lib/systemd/system
   install -Dm644 "system/usr/lib/systemd/system/hyparvisor.service" "$pkgdir/usr/lib/systemd/system/$pkgname.service"
   install -Dm644 "system/usr/lib/systemd/system/hyparvisor-update.service" "$pkgdir/usr/lib/systemd/system/$pkgname-update.service"
+  install -Dm644 "system/usr/lib/systemd/system/hyparvisor-boot-check.service" "$pkgdir/usr/lib/systemd/system/hyparvisor-boot-check.service"
+  # Static enablement: boot-complete.target requires the check.
+  install -d "$pkgdir/usr/lib/systemd/system/boot-complete.target.requires"
+  ln -s ../hyparvisor-boot-check.service "$pkgdir/usr/lib/systemd/system/boot-complete.target.requires/hyparvisor-boot-check.service"
+
+  # /usr/lib/systemd/system.conf.d
+  install -Dm644 "system/usr/lib/systemd/system.conf.d/hyparvisor-watchdog.conf" "$pkgdir/usr/lib/systemd/system.conf.d/hyparvisor-watchdog.conf"
   
   # /usr/lib/sysusers.d
   install -Dm644 "system/usr/lib/sysusers.d/hyparvisor.conf" "$pkgdir/usr/lib/sysusers.d/$pkgname.conf"

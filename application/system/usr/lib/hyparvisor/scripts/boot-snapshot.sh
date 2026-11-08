@@ -5,7 +5,12 @@
 # and initramfs on /boot and an entry in the boot menu. The boot loader cannot
 # read btrfs, so the kernel of each snapshot has to stay on /boot. Everything
 # except the last step is the same for systemd-boot and Syslinux.
+#
+# With systemd-boot every entry counts its boot attempts (boot assessment).
+# After TRIES failed attempts the next entry in the menu is started. Syslinux
+# does not support this, there the entries can only be selected manually.
 set -euo pipefail
+shopt -s nullglob
 
 BOOT_DIR="/boot"
 SNAPSHOT_DIR="$BOOT_DIR/snapshots"
@@ -19,6 +24,7 @@ INITRAMFS="initramfs-linux-lts.img"
 ROOT_SUBVOLUME="@"
 SNAPSHOT_SUBVOLUMES="@snapshots"
 KEEP=3
+TRIES=3
 
 top=""
 created_id=""
@@ -29,7 +35,7 @@ die() {
 }
 
 usage() {
-  echo "Usage: $0 create | list | remove <id>"
+  echo "Usage: $0 create | list | remove <id> | arm"
   exit 2
 }
 
@@ -105,12 +111,25 @@ snapshot_options() {
   echo "${options}rootflags=subvol=$SNAPSHOT_SUBVOLUMES/$id"
 }
 
+# Prints the entry files of a snapshot, with or without boot counter.
+snapshot_entry_files() {
+  local id="$1"
+  printf '%s\n' "$ENTRIES_DIR/hyparvisor-snapshot-$id.conf" "$ENTRIES_DIR/hyparvisor-snapshot-$id+"*.conf \
+    | while read -r file; do [ ! -e "$file" ] || echo "$file"; done
+}
+
 write_systemd_boot_entries() {
-  local title="$1" id
+  local title="$1" id file name
   mkdir -p "$ENTRIES_DIR"
-  rm -f "$ENTRIES_DIR"/hyparvisor-snapshot-*.conf
+  # Existing entries are kept, so that their boot counters are not reset.
+  for file in "$ENTRIES_DIR"/hyparvisor-snapshot-*.conf; do
+    name="$(basename "$file" .conf)"
+    name="${name#hyparvisor-snapshot-}"
+    [ -d "$SNAPSHOT_DIR/${name%%+*}" ] || rm -f "$file"
+  done
   for id in $(list_ids); do
-    cat <<EOF > "$ENTRIES_DIR/hyparvisor-snapshot-$id.conf"
+    [ -z "$(snapshot_entry_files "$id")" ] || continue
+    cat <<EOF > "$ENTRIES_DIR/.hyparvisor-snapshot-$id.tmp"
 title $title Snapshot $id
 sort-key hyparvisor-2
 version $id
@@ -118,7 +137,23 @@ linux /snapshots/$id/$KERNEL
 initrd /snapshots/$id/$INITRAMFS
 options $(cat "$SNAPSHOT_DIR/$id/options")
 EOF
+    mv "$ENTRIES_DIR/.hyparvisor-snapshot-$id.tmp" "$ENTRIES_DIR/hyparvisor-snapshot-$id+$TRIES.conf"
   done
+}
+
+# Gives the main entry TRIES new attempts. A successful boot removes the
+# counter, so it has to be armed again before every update.
+arm_main_entry() {
+  local file files=()
+  for file in "$ENTRIES_DIR"/hyparvisor.conf "$ENTRIES_DIR"/hyparvisor+*.conf; do
+    [ ! -e "$file" ] || files+=("$file")
+  done
+  [ "${#files[@]}" = 1 ] || die "Expected one main boot entry in $ENTRIES_DIR, found ${#files[@]}."
+  [ "${files[0]}" = "$ENTRIES_DIR/hyparvisor+$TRIES.conf" ] || mv "${files[0]}" "$ENTRIES_DIR/hyparvisor+$TRIES.conf"
+  # Older installations select the main entry as default. That would start it
+  # even after it was marked as bad.
+  sed -i '/^default hyparvisor\.conf$/d' "$LOADER_CONF"
+  echo "Armed boot counter of the main entry ($TRIES attempts)"
 }
 
 write_syslinux_entries() {
@@ -207,6 +242,17 @@ cmd_create() {
   for extra in $(list_ids | tail -n +$(( KEEP + 1 ))); do
     delete_snapshot "$extra"
   done
+  [ "$(detect_loader)" != "systemd-boot" ] || arm_main_entry
+  sync
+}
+
+cmd_arm() {
+  require_root
+  if [ "$(detect_loader)" != "systemd-boot" ]; then
+    echo "Boot counting is only supported with systemd-boot."
+    return 0
+  fi
+  arm_main_entry
   sync
 }
 
@@ -237,5 +283,6 @@ case "${1:-}" in
   create) cmd_create ;;
   list) cmd_list ;;
   remove) cmd_remove "${2:-}" ;;
+  arm) cmd_arm ;;
   *) usage ;;
 esac
