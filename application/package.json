@@ -6,6 +6,8 @@
   "private": true,
   "scripts": {
     "serve": "bun operations.ts serve",
+    "key:master": "bun operations.ts key-master",
+    "key:subkey": "bun operations.ts key-subkey",
     "dev": "bun operations.ts dev",
     "clean": "bun operations.ts clean",
     "build": "bun operations.ts build",

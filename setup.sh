@@ -12,6 +12,14 @@ efi=false
 booted_efi=false
 help=false
 
+# Public key that signs the Hyparvisor packages. The new system trusts it, so
+# that the packages can be installed with pacman. Replaced by
+# "bun run key:master" and "bun run key:subkey" in application/.
+# BEGIN SIGNING KEY
+signing_key_fingerprint=""
+signing_key=''
+# END SIGNING KEY
+
 #Argument parsing. (Source: https://stackoverflow.com/a/62616466/5604118)
 usage_error () { echo >&2 "$(basename $0): $1"; exit 2; }
 assert_arg () { test "$1" != "$EOL" || usage_error "$2 requires an argument"; }
@@ -193,6 +201,8 @@ export TARGET_EFI="$efi"
 export TARGET_TIMEZONE="$time_zone"
 export TARGET_HOSTNAME="$hostname"
 export TARGET_KEYBOARD="$keyboard_layout"
+export TARGET_SIGNING_KEY_FINGERPRINT="$signing_key_fingerprint"
+export TARGET_SIGNING_KEY="$signing_key"
 
 arch-chroot /mnt /bin/bash << 'EOF'
 
@@ -239,6 +249,15 @@ else
   syslinux-install_update -i -a -m || exit 1
 fi
 
+if [ -n "$TARGET_SIGNING_KEY_FINGERPRINT" ]; then
+  key_file="$(mktemp)"
+  printf '%s\n' "$TARGET_SIGNING_KEY" > "$key_file"
+  pacman-key --add "$key_file" || exit 1
+  # Signing locally fails if the key block does not contain this fingerprint.
+  pacman-key --lsign-key "$TARGET_SIGNING_KEY_FINGERPRINT" || exit 1
+  rm -f "$key_file"
+fi
+
 chpasswd <<< "$TARGET_USER:$TARGET_PASS"
 EOF
 
@@ -248,6 +267,8 @@ unset TARGET_EFI
 unset TARGET_TIMEZONE
 unset TARGET_HOSTNAME
 unset TARGET_KEYBOARD
+unset TARGET_SIGNING_KEY_FINGERPRINT
+unset TARGET_SIGNING_KEY
 
 escDisk=$( echo "$disk" | sed -e "s/\//\\\\\//g" )
 escDiskP1=$( echo "$diskP1" | sed -e "s/\//\\\\\//g" )
