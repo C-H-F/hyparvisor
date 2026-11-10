@@ -6,7 +6,7 @@ import z from 'zod';
 import { db } from '../database/drizzle.js';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { TRPCError } from '@trpc/server';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, lt, ne } from 'drizzle-orm';
 
 async function getSessionTimeout() {
   const sessionTimeout = +(
@@ -185,6 +185,69 @@ export const userRouter = trpc.router({
       }
     }),
   //#endregion getName
+
+  //#region getSessionInfo
+  getSessionInfo: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/user/getSessionInfo',
+        summary:
+          'Fetches the current user, the end of the current session and the previous login.',
+        tags: ['user'],
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(
+      z.object({
+        email: z.string(),
+        role: ziUser.shape.role,
+        sessionBegin: z.number(),
+        sessionEnd: z.number(),
+        previousLogin: z
+          .object({ begin: z.number(), agent: z.string() })
+          .nullable(),
+      })
+    )
+    .query(async function ({ ctx }) {
+      const user = await fetchUserFromSession(ctx.session);
+      const userEntry = db
+        .select({ email: users.email, role: users.role })
+        .from(users)
+        .where(eq(users.id, user))
+        .get();
+      const session = db
+        .select({ begin: sessions.begin, end: sessions.end })
+        .from(sessions)
+        .where(eq(sessions.id, ctx.session!))
+        .get();
+      if (!userEntry || !session) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      // The latest login before the current session.
+      const previous = db
+        .select({ begin: sessions.begin, agent: sessions.agent })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.user, user),
+            ne(sessions.id, ctx.session!),
+            lt(sessions.begin, session.begin)
+          )
+        )
+        .orderBy(desc(sessions.begin))
+        .limit(1)
+        .get();
+      return {
+        email: userEntry.email,
+        role: userEntry.role,
+        sessionBegin: session.begin.getTime(),
+        sessionEnd: session.end.getTime(),
+        previousLogin: previous
+          ? { begin: previous.begin.getTime(), agent: previous.agent }
+          : null,
+      };
+    }),
+  //#endregion getSessionInfo
 
   //#region getAccountDetails
   getAccountDetails: trpc.procedure
