@@ -8,9 +8,12 @@
     "serve": "bun operations.ts serve",
     "key:master": "bun operations.ts key-master",
     "key:subkey": "bun operations.ts key-subkey",
+    "key:export": "bun operations.ts key-export",
+    "key:wkd": "bun operations.ts key-wkd",
     "dev": "bun operations.ts dev",
     "clean": "bun operations.ts clean",
     "build": "bun operations.ts build",
+    "dist": "bun operations.ts dist",
     "deploy": "bun operations.ts deploy",
     "typecheck": "bun operations.ts typecheck"
   },

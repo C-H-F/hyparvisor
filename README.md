@@ -84,7 +84,7 @@ proto use
 ```
 cd application
 bun install --frozen-lockfile
-bun run deploy
+bun run dist
 ```
 
 The result is placed in `application/_dist`.
@@ -92,26 +92,34 @@ The result is placed in `application/_dist`.
 **Building the pacman package (Arch Linux only):**
 
 ```
-cd application/system
-makepkg -s
+cd application
+bun run deploy
 ```
 
-This builds the latest commit of your local repository, not uncommitted changes. The package is placed in `application/system`.
+This runs `makepkg -s` in `application/system`, which itself runs `bun run dist`. It builds the latest commit of your local repository, not uncommitted changes. The package is placed in `application/system`.
 
 ## Package signing
 
 pacman verifies the signature of every package. Signed Hyparvisor packages can therefore be installed like any other package, and a system can tell whether a package really comes from you.
 
-`setup.sh` contains the public key and trusts it on every new system. Packages signed with this key can then be installed without further steps. Without a key in `setup.sh`, nothing is imported and the installation behaves as before.
-
 ### Key structure
 
 | Key | Purpose | Expires | Where it is stored |
 |---|---|---|---|
-| **Master key** | Only certifies subkeys. Its fingerprint is the trust anchor in `setup.sh`. | never | offline, e.g. on a USB stick |
+| **Master key** | Only certifies subkeys. It is the trust anchor in `setup.sh`. | never | offline, e.g. on a USB stick |
 | **Subkeys** | Sign packages. One per purpose, e.g. `manual`, `gitea`, `github`. | after 1 year by default | where packages are signed: your keyring or a CI secret |
 
-A system that trusts the master key accepts every subkey certified by it. If a subkey leaks, for example from a CI system, only this subkey has to be revoked. The master key and `setup.sh` stay the same.
+A system that trusts the master key accepts every subkey certified by it. If a subkey leaks, for example from a CI system, only this subkey has to be revoked.
+
+### Where the public keys are published
+
+| Place | Content | Changes when |
+|---|---|---|
+| `setup.sh` | Only the public master key. It is trusted (`pacman-key --lsign-key`) on every new system. Without a key, nothing is imported. | a new master key is created |
+| `keys/hyparvisor.asc` | The public master key with all subkeys, for manual import. `keys/subkeys.txt` lists the subkey names. | a subkey is created, revoked or renewed |
+| Web Key Directory (WKD) | The same key, served from `https://<domain>/.well-known/openpgpkey/` of the domain in the email address of the master key. | same as above |
+
+The subkeys do not need a trusted channel: each one carries a signature of the master key, so a forged subkey is rejected. A system only has to know the subkey to verify a package. When pacman meets a package signed by an unknown subkey, it looks the key up in the WKD of the email address in the package's `PACKAGER` field (with a keyserver as fallback) and offers to import it.
 
 ### Operations
 
@@ -119,8 +127,11 @@ Run them in `application/`:
 
 | Command | What it does |
 |---|---|
-| `bun run key:master "Name <email>"` | Creates a new master key and writes its public key to `setup.sh`. Replaces a key that is already there. |
-| `bun run key:subkey <name>` | Creates a signing subkey of the master key in `setup.sh`, exports only this secret subkey to `~/hyparvisor-signing-<name>.asc` (mode 0600) and updates the public key in `setup.sh`. Options: `--expire 2y`, `--out <file>`. |
+| `bun run key:master "Name <email>"` | Creates a new master key, writes it to `setup.sh` and to `keys/`. Replaces a key that is already there. |
+| `bun run key:subkey <name>` | Creates a signing subkey of the master key in `setup.sh`, exports only this secret subkey to `~/hyparvisor-signing-<name>.asc` (mode 0600) and updates `keys/`. `setup.sh` stays unchanged. Options: `--expire 2y`, `--out <file>`. |
+| `bun run key:export` | Writes the current public key from your keyring to `setup.sh` and `keys/` again, e.g. after revoking or renewing a subkey with gpg. Also converts the older format of `setup.sh`, which contained the subkeys. |
+| `bun run deploy --sign <name>` | Builds the pacman package and signs it with the named subkey, see [Signing a package](#signing-a-package). |
+| `bun run key:wkd <directory>` | Builds a Web Key Directory from `keys/hyparvisor.asc` in `<directory>/.well-known/openpgpkey/`, including a `.htaccess` for Apache. Needs no secret key. Option: `--domain <domain>` if the key has addresses of several domains. |
 
 The secret master key has to be available for `key:subkey`. Secret keys are never written into the repository.
 
@@ -138,21 +149,46 @@ bun run key:subkey gitea
 bun run key:subkey github
 ```
 
+- Use an email address of a domain you control, the WKD is served there.
 - Back up the whole directory to a second medium. It also contains the revocation certificate of the master key in `openpgp-revocs.d/`.
 - Import `~/hyparvisor-signing-manual.asc` into your normal keyring (`gpg --import`) to sign packages yourself.
 - Store the content of the other files and their passphrase as CI secrets, then delete them with `shred -u`.
-- Commit `setup.sh` to publish the key.
+- Commit `setup.sh` and `keys/`, then publish the WKD (see below).
 
-If someone else creates a master key, for example in a fork, `setup.sh` contains their key instead.
+If someone else creates a master key, for example in a fork, `setup.sh` and `keys/` contain their key instead.
+
+### Publishing the WKD
+
+```
+cd application
+bun run key:wkd ~/wkd
+```
+
+Upload the content of `~/wkd` to the web root of the domain, so that `https://<domain>/.well-known/openpgpkey/hu/...` is served. HTTPS with a valid certificate is required. The subdomain `openpgpkey.<domain>` must not exist (also not through a wildcard DNS entry), otherwise gpg looks for the key there. Test it with:
+
+```
+gpg --auto-key-locate clear,nodefault,wkd --locate-external-keys you@example.com
+```
+
+Repeat this after every change of the keys.
 
 ### Signing a package
 
+Pass the name of a subkey from `keys/subkeys.txt` (or its fingerprint):
+
 ```
-cd application/system
-makepkg -s --sign --key <subkey fingerprint>!
+cd application
+bun run deploy --sign gitea
+HYPARVISOR_SIGNING_KEY=gitea bun run deploy
 ```
 
-The fingerprints of the subkeys are listed as comments in `setup.sh`. The trailing `!` forces this exact subkey.
+`--sign` takes precedence over the environment variable. Without either, the package is built unsigned. The signature is placed next to the package as `.pkg.tar.zst.sig`, and `bun run serve` serves it as well.
+
+The operation checks that the secret part of the subkey is in your keyring before it starts the build, signs with exactly this subkey and sets `PACKAGER` to the user ID of the master key, unless `PACKAGER` is already set. pacman uses the email address in `PACKAGER` to find the subkey in the WKD.
+
+### Installing a signed package
+
+On a system installed with `setup.sh`, `pacman -U` fetches the subkey from the WKD and asks to import it. Without WKD access, import `keys/hyparvisor.asc` first with `sudo pacman-key --add hyparvisor.asc`.
 
 ### Revoking or renewing a subkey
 
@@ -161,6 +197,9 @@ Both require the master key:
 ```
 gpg --edit-key <master fingerprint>     # then: key <n>, revkey, save
 gpg --quick-set-expire <master fingerprint> 1y <subkey fingerprint>
+cd application
+bun run key:export
+bun run key:wkd ~/wkd
 ```
 
-Afterwards the public key in `setup.sh` has to be updated. This is not automated yet. Existing systems only learn about a revocation when they receive the updated public key.
+Commit `keys/` and upload the WKD again. pacman does not look up keys it already knows, so existing systems do not learn about a revocation on their own. Run `sudo pacman-key --refresh-keys <master fingerprint>` on them. Automating this is planned for a later version.

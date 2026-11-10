@@ -14,10 +14,20 @@ help=false
 
 # Public key that signs the Hyparvisor packages. The new system trusts it, so
 # that the packages can be installed with pacman. Replaced by
-# "bun run key:master" and "bun run key:subkey" in application/.
+# "bun run key:master" and rewritten by "bun run key:export" in application/.
 # BEGIN SIGNING KEY
-signing_key_fingerprint=""
-signing_key=''
+# The master key only. pacman fetches its signing subkeys from the WKD,
+# or they are added from keys/hyparvisor.asc.
+signing_key_fingerprint="89061F8FC107B99D72AAAF50714C4CC65C4E1E2A"
+signing_key='-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEavDtJRYJKwYBBAHaRw8BAQdAGpiK2NmEzCIXlR6j3+75q35HvLIwAbTiEW1v
+fp6Zmmm0GnJvb3QgPHJvb3RAaHlwYXJ2aXNvci5jb20+iJAEExYKADgWIQSJBh+P
+wQe5nXKqr1BxTEzGXE4eKgUCavDtJQIbAQULCQgHAgYVCgkICwIEFgIDAQIeAQIX
+gAAKCRBxTEzGXE4eKuEXAPwIU4Eaj8T7GNWh7MFjfsRLVs28eqPPIxjtQYkcd0Vc
+xwEA7xG1pL1u8c19ZCkVt5FZlp1tMHAo1Iarn6kmtr5Rpw8=
+=iZqE
+-----END PGP PUBLIC KEY BLOCK-----'
 # END SIGNING KEY
 
 #Argument parsing. (Source: https://stackoverflow.com/a/62616466/5604118)

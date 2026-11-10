@@ -22,7 +22,7 @@ jobs:
       - name: "CI"
         run: "cd application && npm ci"
       - name: "Build"
-        run: "cd application && npm run deploy"
+        run: "cd application && npm run dist"
       - run: 'echo "bun = \"1.0.26\"" >> application/_dist/.prototools'
       - name: "Bundle"
         run: 'tar -czf "hyparvisor.tar.gz" -C application/_dist .'

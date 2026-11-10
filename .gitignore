@@ -11,3 +11,9 @@ node_modules
 /application/system/pkg/
 /application/system/src/
 /application/system/hyparvisor-*.pkg.tar.zst
+/application/system/hyparvisor-*.pkg.tar.zst.sig
+/application/system/bun-linux-*.zip
+
+# Secret key exports (see "Package signing" in README.md)
+hyparvisor-master*.asc
+hyparvisor-signing-*.asc

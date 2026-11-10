@@ -81,7 +81,7 @@ build() {
   cd "$pkgname"
   cd application
   msg "Building project..."
-  bun run deploy
+  bun run dist
 }
 
 package() {
