@@ -54,7 +54,7 @@ optdepends=(
 # Build from checked out repository
 source=(
   "${pkgname}::git+file://$(realpath "${startdir}/../../")"
-  "https://github.com/oven-sh/bun/releases/download/bun-v${_bun_version}/bun-linux-x64.zip"
+  "https://github.com/oven-sh/bun/releases/download/bun-v${_bun_version}/bun-linux-x64-baseline.zip"
 )
 # # Build from GitHub
 # source=(https://github.com/C-H-F/hyparvisor/releases/download/v${pkgver}/hyparvisor.tar.gz")
@@ -71,13 +71,13 @@ prepare() {
   cd "$pkgname"
   cd application
   msg "Installing dependencies..."
-  export PATH="$srcdir/bun-linux-x64:$PATH"
+  export PATH="$srcdir/bun-linux-x64-baseline:$PATH"
   echo "Using Bun version: $(bun --version)"
   bun install --frozen-lockfile
 }
 
 build() {
-  export PATH="$srcdir/bun-linux-x64:$PATH"
+  export PATH="$srcdir/bun-linux-x64-baseline:$PATH"
   cd "$pkgname"
   cd application
   msg "Building project..."
