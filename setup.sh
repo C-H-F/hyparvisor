@@ -240,9 +240,6 @@ _NET_
 systemctl enable systemd-networkd
 systemctl enable systemd-resolved
 
-rm -f /etc/resolv.conf
-ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-
 echo "$TARGET_HOSTNAME" > /etc/hostname
 if [ -n "$TARGET_KEYBOARD" ]; then
   echo "KEYMAP=$TARGET_KEYBOARD" > /etc/vconsole.conf
@@ -270,6 +267,12 @@ fi
 
 chpasswd <<< "$TARGET_USER:$TARGET_PASS"
 EOF
+
+# arch-chroot bind-mounts the resolv.conf of the live system over
+# /etc/resolv.conf, so a link created inside the chroot does not persist.
+# Without it, programs with their own resolver (e.g. dirmngr for pacman-key)
+# find no DNS server.
+ln -sf ../run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
 
 unset TARGET_USER
 unset TARGET_PASS
