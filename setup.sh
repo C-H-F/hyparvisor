@@ -263,6 +263,14 @@ if [ -n "$TARGET_SIGNING_KEY_FINGERPRINT" ]; then
   # Signing locally fails if the key block does not contain this fingerprint.
   pacman-key --lsign-key "$TARGET_SIGNING_KEY_FINGERPRINT" || exit 1
   rm -f "$key_file"
+  # Fetch the signing subkeys from the WKD of the key's email address (with a
+  # keyserver as fallback). "pacman -U" cannot look them up by itself. Not
+  # fatal: "pacman-key --refresh-keys <fingerprint>" works later as well.
+  if ! pacman-key --refresh-keys "$TARGET_SIGNING_KEY_FINGERPRINT"; then
+    echo >&2 "Warning: Could not fetch the signing subkeys."
+  fi
+  # Do not leave gpg-agent and dirmngr running in the chroot.
+  gpgconf --homedir /etc/pacman.d/gnupg --kill all
 fi
 
 chpasswd <<< "$TARGET_USER:$TARGET_PASS"

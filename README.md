@@ -119,7 +119,7 @@ A system that trusts the master key accepts every subkey certified by it. If a s
 | `keys/hyparvisor.asc` | The public master key with all subkeys, for manual import. `keys/subkeys.txt` lists the subkey names. | a subkey is created, revoked or renewed |
 | Web Key Directory (WKD) | The same key, served from `https://<domain>/.well-known/openpgpkey/` of the domain in the email address of the master key. | same as above |
 
-The subkeys do not need a trusted channel: each one carries a signature of the master key, so a forged subkey is rejected. A system only has to know the subkey to verify a package. When pacman meets a package signed by an unknown subkey, it looks the key up in the WKD of the email address in the package's `PACKAGER` field (with a keyserver as fallback) and offers to import it.
+The subkeys do not need a trusted channel: each one carries a signature of the master key, so a forged subkey is rejected. A system only has to know the subkey to verify a package. `setup.sh` fetches the subkeys from the WKD during the installation. When pacman installs a package from a repository (`pacman -S`) that is signed by an unknown subkey, it looks the key up in the WKD of the email address in the package's `PACKAGER` field (with a keyserver as fallback) and offers to import it.
 
 ### Operations
 
@@ -188,7 +188,15 @@ The operation checks that the secret part of the subkey is in your keyring befor
 
 ### Installing a signed package
 
-On a system installed with `setup.sh`, `pacman -U` fetches the subkey from the WKD and asks to import it. Without WKD access, import `keys/hyparvisor.asc` first with `sudo pacman-key --add hyparvisor.asc`.
+`setup.sh` trusts the master key and fetches the subkeys that exist at installation time from the WKD. Such a system installs signed packages with `pacman -U` directly.
+
+`pacman -U` itself cannot look up an unknown subkey in the WKD, because it checks the signature before it reads the `PACKAGER` field. It only asks the keyserver. After a new subkey was created, fetch it once on existing systems:
+
+```
+sudo pacman-key --refresh-keys <master fingerprint>
+```
+
+Without WKD access, import `keys/hyparvisor.asc` instead with `sudo pacman-key --add hyparvisor.asc`.
 
 ### Revoking or renewing a subkey
 
