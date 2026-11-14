@@ -46,6 +46,7 @@ import {
   rebootMessages,
   updateFailedMessages,
   updateMessages,
+  vmMessages,
   type UpdateSummary,
 } from '../system/messages.js';
 const execFileAsync = promisify(execFile);
@@ -382,6 +383,7 @@ export const systemRouter = trpc.router({
         bootMessages,
         updateFailedMessages,
         diskMessages,
+        vmMessages,
       ]);
     }),
   //#endregion getMessages

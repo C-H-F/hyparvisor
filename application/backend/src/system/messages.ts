@@ -4,6 +4,11 @@ import { release, uptime } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import { db } from '../database/drizzle.js';
+import { domainActions } from '../database/schema.js';
+import { vmState } from '../models/vm.js';
+
 const execFileAsync = promisify(execFile);
 
 // A message in the header of the web interface. Each source below checks the
@@ -242,6 +247,67 @@ export async function diskMessages(): Promise<Message[]> {
       text: `${Math.floor(usage * 100)} % used, ${formatBytes(free)} free on ${path}.`,
       link: null,
       time: null,
+    });
+  }
+  return messages;
+}
+
+// libvirt's virDomainState and the reasons that mean that a VM stopped
+// without being asked to.
+const DOMAIN_CRASHED = 6;
+const UNEXPECTED_REASONS: Record<number, Record<number, string>> = {
+  // Shut off: crashed, failed to start.
+  5: { 3: 'The guest crashed and was shut off.', 6: 'The VM failed to start.' },
+  // Paused: I/O error (e.g. a full disk), guest crashed.
+  3: {
+    5: 'The VM was paused because of an I/O error, maybe the disk is full.',
+    10: 'The guest crashed and was paused.',
+  },
+};
+
+// Time of the last state change, recorded by updateDomainActions.
+function lastStateChange(name: string) {
+  const row = db
+    .select({ timestamp: domainActions.timestamp })
+    .from(domainActions)
+    .where(
+      and(
+        eq(domainActions.domain, name),
+        inArray(domainActions.action, Object.values(vmState.Values))
+      )
+    )
+    .orderBy(desc(domainActions.timestamp))
+    .limit(1)
+    .get();
+  return row?.timestamp?.getTime() ?? null;
+}
+
+// VMs that crashed or stopped because of an error. The message disappears
+// when the VM is started again.
+export async function vmMessages(): Promise<Message[]> {
+  const { stdout } = await execFileAsync('virsh', ['domstats', '--state']);
+  const domains: { name: string; state: number; reason: number }[] = [];
+  for (const line of stdout.split('\n')) {
+    const domain = /^Domain: '(.*)'$/.exec(line);
+    if (domain) domains.push({ name: domain[1], state: -1, reason: -1 });
+    const value = /^\s*state\.(state|reason)=(\d+)$/.exec(line);
+    if (value && domains.length) domains.at(-1)![value[1] as 'state'] = Number(value[2]);
+  }
+  const messages: Message[] = [];
+  for (const { name, state, reason } of domains) {
+    const text =
+      state === DOMAIN_CRASHED
+        ? 'The guest crashed.'
+        : UNEXPECTED_REASONS[state]?.[reason];
+    if (!text) continue;
+    messages.push({
+      id: `vm-crashed:${name}`,
+      kind: 'vm-crashed',
+      severity: 'error',
+      title: `${name} stopped unexpectedly`,
+      text,
+      link: `/vm/show/${encodeURIComponent(name)}`,
+      time: lastStateChange(name),
     });
   }
   return messages;
