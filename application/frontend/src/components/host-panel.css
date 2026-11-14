@@ -1,0 +1,221 @@
+/* Status panel at the top of the sidebar. The status color comes from the
+   logo: cyan (ok), yellow (attention) and magenta (critical). */
+.host-panel {
+  --status: #6b7280;
+  --breathe: 6s;
+  --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20.78' height='36'%3E%3Cpath d='M10.39 0L20.78 6V18L10.39 24L0 18V6ZM10.39 24V36' fill='none' stroke='white' stroke-width='1'/%3E%3C/svg%3E");
+  --hex-size: 20.78px 36px;
+  --hex-shape: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #05060a;
+  color: #e5e7eb;
+}
+.host-panel[data-status='ok'] {
+  --status: #00ffff;
+  --breathe: 6s;
+}
+.host-panel[data-status='attention'] {
+  --status: #ffff00;
+  --breathe: 3.5s;
+}
+.host-panel[data-status='critical'] {
+  --status: #ff00ff;
+  --breathe: 2s;
+}
+
+.host-panel__layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The honeycomb in the background. */
+.host-panel__grid {
+  background-image: var(--hex);
+  background-size: var(--hex-size);
+  opacity: 0.07;
+}
+
+/* Soft light behind the logo. */
+.host-panel__glow {
+  position: absolute;
+  left: -40px;
+  top: -40px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--status) 0%, transparent 65%);
+  filter: blur(16px);
+  opacity: 0.2;
+  pointer-events: none;
+  transition: background 1s;
+  animation: host-panel-glow var(--breathe) ease-in-out infinite;
+}
+
+/* Combs around the logo light up in the status color. */
+.host-panel__lit {
+  -webkit-mask-image: radial-gradient(circle at 52px 56px, #000 0, transparent 120px);
+  mask-image: radial-gradient(circle at 52px 56px, #000 0, transparent 120px);
+  animation: host-panel-lit var(--breathe) ease-in-out infinite;
+}
+.host-panel__combs {
+  position: absolute;
+  inset: 0;
+  background: var(--status);
+  transition: background 1s;
+  -webkit-mask: var(--hex) 0 0 / var(--hex-size) repeat;
+  mask: var(--hex) 0 0 / var(--hex-size) repeat;
+}
+
+/* A band of light that sweeps over the combs now and then. */
+.host-panel__shimmer {
+  background-image: linear-gradient(
+    105deg,
+    transparent 42%,
+    var(--status) 50%,
+    transparent 58%
+  );
+  background-size: 300% 100%;
+  opacity: 0.35;
+  -webkit-mask: var(--hex) 0 0 / var(--hex-size) repeat;
+  mask: var(--hex) 0 0 / var(--hex-size) repeat;
+  animation: host-panel-sweep 9s ease-in-out infinite;
+}
+
+/* The logo sits on a dark hexagon, raised from the combs. */
+.host-panel__plate-wrap {
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 8px var(--status)) drop-shadow(0 6px 10px #000);
+  transition: filter 1s, transform 0.2s;
+}
+.host-panel__plate-wrap:hover {
+  transform: translateY(-1px) scale(1.03);
+}
+.host-panel__plate {
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 80px;
+  clip-path: var(--hex-shape);
+  background: linear-gradient(160deg, #22283a 0%, #0a0c13 70%);
+}
+.host-panel__plate img {
+  width: 54px;
+  height: 54px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.9));
+}
+
+.host-panel__status {
+  color: var(--status);
+  transition: color 1s;
+}
+.host-panel__dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  clip-path: var(--hex-shape);
+  background: var(--status);
+  animation: host-panel-dot var(--breathe) ease-in-out infinite;
+}
+
+/* Hexagonal buttons. The outer shape is the border, ::before the face. */
+.hex-button {
+  --accent: var(--status);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 44px;
+  clip-path: var(--hex-shape);
+  background: rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.15s;
+}
+.hex-button::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  clip-path: var(--hex-shape);
+  background: #0b0e16;
+  transition: background 0.2s;
+}
+.hex-button:hover,
+.hex-button[data-highlight='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.hex-button:hover::before {
+  background: #141826;
+}
+.hex-button:active {
+  transform: scale(0.94);
+}
+.hex-button:focus-visible {
+  outline: none;
+  background: #fff;
+}
+.hex-button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.hex-button[data-accent='cyan'] {
+  --accent: #00ffff;
+}
+.hex-button[data-accent='yellow'] {
+  --accent: #ffff00;
+}
+.hex-button[data-accent='magenta'] {
+  --accent: #ff00ff;
+}
+
+@keyframes host-panel-glow {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes host-panel-lit {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+@keyframes host-panel-dot {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes host-panel-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+  55%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .host-panel *,
+  .host-panel *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

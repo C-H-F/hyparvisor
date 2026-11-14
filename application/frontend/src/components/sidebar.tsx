@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from './shadcn/ui/button';
+import HostPanel from './host-panel';
 import { useState } from 'react';
 //import { useVirtualMachineStore } from '../context/appContext';
 
@@ -46,7 +47,7 @@ export default function Sidebar() {
         className="fixed left-0 top-0 z-10 flex max-h-screen min-h-screen w-[var(--nav-size)] -translate-x-[var(--nav-size)] flex-col bg-gray-300 text-black transition-transform dark:bg-gray-900 dark:text-white sm:translate-x-0"
         style={{ transform: pinned ? 'translateX(0px)' : '' }}
       >
-        <header className="h-36 w-full bg-black"></header>
+        <HostPanel />
         <nav className="overflow-auto">
           <div>
             <Link to="/">

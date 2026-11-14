@@ -149,7 +149,7 @@ export default function Header() {
       <img
         src="/hyparvisor.svg"
         alt="Hyparvisor"
-        className="ml-3 mr-5 h-16 w-16"
+        className="ml-3 mr-5 h-16 w-16 sm:hidden"
       />
 
       <HoverCard openDelay={100}>
