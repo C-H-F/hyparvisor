@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { release, uptime } from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 // A message in the header of the web interface. Each source below checks the
 // current state of the host, so a message disappears once its cause is gone.
@@ -138,6 +142,47 @@ export async function bootMessages(): Promise<Message[]> {
       },
     ];
   return [];
+}
+
+const UPDATE_SERVICE = 'hyparvisor-update.service';
+const UPDATE_LOG = '/var/log/hyparvisor-update.log';
+
+// The last run of the system update failed. systemd keeps the result until the
+// service runs again or the host reboots.
+export async function updateFailedMessages(): Promise<Message[]> {
+  const { stdout } = await execFileAsync('systemctl', [
+    'show',
+    UPDATE_SERVICE,
+    '--timestamp=unix',
+    '--property=LoadState,Result,ExecMainStatus,ExecMainExitTimestamp',
+  ]);
+  const properties = Object.fromEntries(
+    stdout
+      .split('\n')
+      .filter((x) => x.includes('='))
+      .map((x) => [x.substring(0, x.indexOf('=')), x.substring(x.indexOf('=') + 1)])
+  );
+  if (properties.LoadState !== 'loaded' || properties.Result === 'success')
+    return [];
+  const exit = /^@(\d+)$/.exec(properties.ExecMainExitTimestamp ?? '');
+  // ExecMainStatus belongs to "pacman -Syu" only, not to the steps around it.
+  const reason =
+    properties.Result !== 'exit-code'
+      ? `result: ${properties.Result}`
+      : properties.ExecMainStatus && properties.ExecMainStatus !== '0'
+        ? `pacman exited with code ${properties.ExecMainStatus}`
+        : 'a step before or after pacman failed';
+  return [
+    {
+      id: 'update-failed',
+      kind: 'update-failed',
+      severity: 'error',
+      title: 'System update failed',
+      text: `The last system update did not complete (${reason}). See ${UPDATE_LOG} for details and run the update again.`,
+      link: '/system/update',
+      time: exit ? Number(exit[1]) * 1000 : null,
+    },
+  ];
 }
 
 const severityOrder = { error: 0, warning: 1, info: 2 } as const;

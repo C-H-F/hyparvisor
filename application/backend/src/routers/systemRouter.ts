@@ -43,6 +43,7 @@ import {
   collectMessages,
   message,
   rebootMessages,
+  updateFailedMessages,
   updateMessages,
   type UpdateSummary,
 } from '../system/messages.js';
@@ -378,6 +379,7 @@ export const systemRouter = trpc.router({
         async () => updateMessages(await getUpdateSummary()),
         rebootMessages,
         bootMessages,
+        updateFailedMessages,
       ]);
     }),
   //#endregion getMessages
