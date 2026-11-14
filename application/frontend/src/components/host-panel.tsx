@@ -72,17 +72,19 @@ export default function HostPanel() {
           </div>
         </div>
 
-        <div className="flex gap-1.5">
-          <Link
-            to="/system/update"
-            className="hex-button"
-            data-accent="cyan"
-            data-highlight={updatesAvailable}
-            title={updatesAvailable ? 'Updates available' : 'Update'}
-            aria-label={updatesAvailable ? 'Updates available' : 'Update'}
-          >
-            <PackageOpen className="relative h-4 w-4" />
-          </Link>
+        <div className="flex justify-end gap-1.5">
+          {updatesAvailable && (
+            <Link
+              to="/system/update"
+              className="hex-button"
+              data-accent="cyan"
+              data-highlight="true"
+              title="Updates available"
+              aria-label="Updates available"
+            >
+              <PackageOpen className="relative h-4 w-4" />
+            </Link>
+          )}
           <button
             type="button"
             className="hex-button"

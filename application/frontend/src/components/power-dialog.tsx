@@ -7,6 +7,8 @@ import {
   DialogTitle,
 } from '@/components/shadcn/ui/dialog';
 import { Button } from '@/components/shadcn/ui/button';
+import { Input } from '@/components/shadcn/ui/input';
+import { Label } from '@/components/shadcn/ui/label';
 import { client } from '@/trpc-client';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -17,6 +19,8 @@ type Phase = 'confirm' | 'sending' | 'restarting' | 'off' | 'error';
 
 const POLL_INTERVAL = 3000;
 const RESTART_TIMEOUT = 10 * 60 * 1000;
+// Powering off has to be confirmed by typing this word.
+const POWEROFF_WORD = 'shutdown';
 
 const texts = {
   reboot: { verb: 'Restart', title: 'Restart the host?' },
@@ -37,11 +41,13 @@ export default function PowerDialog({
   const [phase, setPhase] = useState<Phase>('confirm');
   const [error, setError] = useState('');
   const [runningVms, setRunningVms] = useState<string[]>([]);
+  const [typed, setTyped] = useState('');
 
   useEffect(() => {
     if (!action) return;
     setPhase('confirm');
     setError('');
+    setTyped('');
     client.vm.list
       .query()
       .then((vms) =>
@@ -76,6 +82,11 @@ export default function PowerDialog({
   const name = hostname ?? 'the host';
 
   const confirm = async () => {
+    // Without the confirmation word, powering off is cancelled.
+    if (action === 'poweroff' && typed.trim() !== POWEROFF_WORD) {
+      onClose();
+      return;
+    }
     setPhase('sending');
     try {
       await client.system.power.mutate({ action });
@@ -112,6 +123,28 @@ export default function PowerDialog({
                   otherwise they are stopped like after a power failure.
                 </p>
               </div>
+            )}
+            {action === 'poweroff' && (
+              <form
+                className="space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!busy) confirm();
+                }}
+              >
+                <Label htmlFor="poweroff-confirm">
+                  Type <b className="font-mono">{POWEROFF_WORD}</b> to confirm
+                </Label>
+                <Input
+                  id="poweroff-confirm"
+                  autoComplete="off"
+                  autoFocus
+                  spellCheck={false}
+                  value={typed}
+                  disabled={busy}
+                  onChange={(event) => setTyped(event.target.value)}
+                />
+              </form>
             )}
             <DialogFooter>
               <Button variant="outline" onClick={onClose} disabled={busy}>
