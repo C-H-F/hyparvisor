@@ -1,8 +1,9 @@
 import { hostStatus, useHostMessages } from '@/lib/host-status';
 import { client } from '@/trpc-client';
-import { PackageOpen } from 'lucide-react';
+import { PackageOpen, Power, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import PowerDialog, { type PowerAction } from './power-dialog';
 import './host-panel.css';
 
 // Logo, host name, status and the most important actions of the host. The
@@ -11,6 +12,7 @@ export default function HostPanel() {
   const messages = useHostMessages();
   const status = hostStatus(messages);
   const [hostname, setHostname] = useState<string | null>(null);
+  const [powerAction, setPowerAction] = useState<PowerAction | null>(null);
 
   useEffect(() => {
     client.system.getHostInfo
@@ -81,8 +83,34 @@ export default function HostPanel() {
           >
             <PackageOpen className="relative h-4 w-4" />
           </Link>
+          <button
+            type="button"
+            className="hex-button"
+            data-accent="yellow"
+            data-highlight={messages?.some((x) => x.kind === 'reboot') ?? false}
+            title="Restart host"
+            aria-label="Restart host"
+            onClick={() => setPowerAction('reboot')}
+          >
+            <RotateCcw className="relative h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            className="hex-button"
+            data-accent="magenta"
+            title="Power off host"
+            aria-label="Power off host"
+            onClick={() => setPowerAction('poweroff')}
+          >
+            <Power className="relative h-4 w-4" />
+          </button>
         </div>
       </div>
+      <PowerDialog
+        action={powerAction}
+        hostname={hostname}
+        onClose={() => setPowerAction(null)}
+      />
     </header>
   );
 }
