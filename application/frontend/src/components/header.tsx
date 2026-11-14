@@ -21,6 +21,7 @@ import {
   User,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { type HostMessage, useHostMessages } from '@/lib/host-status';
 import {
   HoverCard,
   HoverCardContent,
@@ -29,9 +30,7 @@ import {
 import { Avatar, AvatarFallback } from './shadcn/ui/avatar';
 
 type SessionInfo = Awaited<ReturnType<typeof client.user.getSessionInfo.query>>;
-type Message = Awaited<
-  ReturnType<typeof client.system.getMessages.query>
->[number];
+type Message = HostMessage;
 
 const messageIcons: Record<string, LucideIcon> = {
   updates: PackageOpen,
@@ -98,16 +97,7 @@ export default function Header() {
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [extending, setExtending] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([]);
-
-  // Expensive checks are cached on the server, so this is cheap on every
-  // page load.
-  useEffect(() => {
-    client.system.getMessages
-      .query()
-      .then(setMessages)
-      .catch(() => {});
-  }, []);
+  const messages = useHostMessages() ?? [];
 
   useEffect(() => {
     (async () => {
