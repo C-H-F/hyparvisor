@@ -41,6 +41,7 @@ import { eq } from 'drizzle-orm';
 import {
   collectMessages,
   message,
+  rebootMessages,
   updateMessages,
   type UpdateSummary,
 } from '../system/messages.js';
@@ -374,6 +375,7 @@ export const systemRouter = trpc.router({
       await fetchUserFromSession(ctx.session);
       return await collectMessages([
         async () => updateMessages(await getUpdateSummary()),
+        rebootMessages,
       ]);
     }),
   //#endregion getMessages

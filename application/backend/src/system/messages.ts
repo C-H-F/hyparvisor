@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { readdir, stat } from 'node:fs/promises';
+import { release } from 'node:os';
 
 // A message in the header of the web interface. Each source below checks the
 // current state of the host, so a message disappears once its cause is gone.
@@ -38,6 +40,31 @@ export function updateMessages(updates: UpdateSummary): Message[] {
       text: updates.packages.join(', ') + more,
       link: '/system/update',
       time: updates.checkedAt,
+    },
+  ];
+}
+
+// Arch removes the modules of the previous kernel when it is updated, so a
+// missing module directory of the running kernel means a reboot is due.
+export async function rebootMessages(): Promise<Message[]> {
+  const modules = '/usr/lib/modules';
+  const running = release();
+  if (await stat(`${modules}/${running}`).then(() => true, () => false))
+    return [];
+  const installed = await readdir(modules);
+  const times = await Promise.all(
+    installed.map((x) => stat(`${modules}/${x}`).then((s) => s.mtimeMs, () => 0))
+  );
+  const newest = Math.max(0, ...times);
+  return [
+    {
+      id: 'reboot',
+      kind: 'reboot',
+      severity: 'warning',
+      title: 'Reboot required',
+      text: `The kernel was updated, but ${running} is still running. Reboot the host to use the new kernel and its modules.`,
+      link: null,
+      time: newest || null,
     },
   ];
 }
