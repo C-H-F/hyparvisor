@@ -2,7 +2,18 @@ import { useSession } from '@/context/appContext';
 import { client } from '@/trpc-client';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/shadcn/ui/button';
-import { History, LogOut, Mail, RefreshCw, Timer, User } from 'lucide-react';
+import {
+  ArrowRight,
+  History,
+  Inbox,
+  LogOut,
+  Mail,
+  PackageOpen,
+  RefreshCw,
+  Timer,
+  User,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   HoverCard,
   HoverCardContent,
@@ -11,6 +22,9 @@ import {
 import { Avatar, AvatarFallback } from './shadcn/ui/avatar';
 
 type SessionInfo = Awaited<ReturnType<typeof client.user.getSessionInfo.query>>;
+type UpdateSummary = Awaited<
+  ReturnType<typeof client.system.getUpdateSummary.query>
+>;
 
 // Below this, the remaining session time is highlighted.
 const WARN_BEFORE = 10 * 60 * 1000;
@@ -62,6 +76,15 @@ export default function Header() {
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [extending, setExtending] = useState(false);
+  const [updates, setUpdates] = useState<UpdateSummary | null>(null);
+
+  // The server caches the check, so this is cheap on every page load.
+  useEffect(() => {
+    client.system.getUpdateSummary
+      .query()
+      .then(setUpdates)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -107,6 +130,7 @@ export default function Header() {
   };
 
   const warn = remaining < WARN_BEFORE;
+  const messageCount = updates && updates.count > 0 ? 1 : 0;
 
   return (
     <header className="mb-5 flex h-24 flex-row-reverse items-center p-2">
@@ -203,14 +227,69 @@ export default function Header() {
         </HoverCardContent>
       </HoverCard>
 
-      <HoverCard>
+      <HoverCard openDelay={100}>
         <HoverCardTrigger asChild>
-          <Button variant="link" aria-label="Messages">
+          <Button
+            variant="link"
+            className="relative"
+            aria-label={
+              messageCount
+                ? `Messages (${messageCount} new)`
+                : 'Messages'
+            }
+          >
             <Mail className="h-8 w-8 dark:text-gray-300" />
+            {messageCount > 0 && (
+              <span className="absolute right-1.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-yellow-500 px-1 text-xs font-semibold text-black ring-2 ring-background">
+                {messageCount > 9 ? '9+' : messageCount}
+              </span>
+            )}
           </Button>
         </HoverCardTrigger>
-        <HoverCardContent className="m-5">
-          There are no messages available.
+        <HoverCardContent align="end" className="mr-2 w-80 p-0">
+          <div className="flex items-center justify-between px-4 py-3">
+            <p className="font-medium">Messages</p>
+            {messageCount > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {messageCount} new
+              </span>
+            )}
+          </div>
+          {updates && updates.count > 0 ? (
+            <Link
+              to="/system/update"
+              className="group flex gap-3 border-t px-4 py-3 hover:bg-accent"
+            >
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-yellow-500/15 text-yellow-500">
+                <PackageOpen className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">
+                  {updates.count === 1
+                    ? '1 update available'
+                    : `${updates.count} updates available`}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {updates.packages.join(', ')}
+                  {updates.count > updates.packages.length ? ', …' : ''}
+                </p>
+                {updates.checkedAt && (
+                  <p
+                    className="mt-1 text-xs text-muted-foreground"
+                    title={dateFormat.format(updates.checkedAt)}
+                  >
+                    Checked {formatRelative(updates.checkedAt, now)}
+                  </p>
+                )}
+              </div>
+              <ArrowRight className="mt-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          ) : (
+            <div className="flex flex-col items-center gap-2 border-t px-4 py-6 text-center text-sm text-muted-foreground">
+              <Inbox className="h-6 w-6" />
+              <p>You're all caught up.</p>
+            </div>
+          )}
         </HoverCardContent>
       </HoverCard>
     </header>

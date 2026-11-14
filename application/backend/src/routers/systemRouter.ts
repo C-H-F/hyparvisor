@@ -110,6 +110,8 @@ const zFeature = z.object({
   installed: z.boolean(),
 });
 
+const UPDATE_SUMMARY_MAX_AGE = 30 * 60 * 1000;
+
 async function getUpdatesImpl() {
   type RepositoryName = 'core' | 'extra' | 'other';
   const packages: {
@@ -171,12 +173,22 @@ async function getUpdatesImpl() {
   return { packages };
 }
 let getUpdatesPromise: ReturnType<typeof getUpdatesImpl> | null = null;
+// Result of the last successful check, reused by getUpdateSummary.
+let lastUpdateCheck: {
+  at: number;
+  result: Awaited<ReturnType<typeof getUpdatesImpl>>;
+} | null = null;
 const getUpdates = () => {
   if (getUpdatesPromise) return getUpdatesPromise;
   getUpdatesPromise = getUpdatesImpl();
-  getUpdatesPromise.finally(() => {
-    getUpdatesPromise = null;
-  });
+  getUpdatesPromise
+    .then((result) => {
+      lastUpdateCheck = { at: Date.now(), result };
+    })
+    .catch(() => {})
+    .finally(() => {
+      getUpdatesPromise = null;
+    });
   return getUpdatesPromise;
 };
 
@@ -298,6 +310,40 @@ export const systemRouter = trpc.router({
       return await getUpdates();
     }),
   //#endregion getUpdates
+  //#region getUpdateSummary
+  getUpdateSummary: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/getUpdateSummary',
+        tags: ['system'],
+        summary: 'Number of available updates, checked at most every 30 minutes.',
+        description:
+          'Uses the result of the last update check if it is younger than 30 minutes, so that it can be called on every page load. `checkedAt` is null if the check failed.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(
+      z.object({
+        count: z.number(),
+        packages: z.string().array(),
+        checkedAt: z.number().nullable(),
+      })
+    )
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      if (!lastUpdateCheck || Date.now() - lastUpdateCheck.at > UPDATE_SUMMARY_MAX_AGE)
+        await getUpdates().catch(() => {});
+      if (!lastUpdateCheck) return { count: 0, packages: [], checkedAt: null };
+      const names = lastUpdateCheck.result.packages.map((x) => x.name);
+      return {
+        count: names.length,
+        packages: names.slice(0, 5),
+        checkedAt: lastUpdateCheck.at,
+      };
+    }),
+  //#endregion getUpdateSummary
   //#region update
   update: trpc.procedure
     .meta({
@@ -319,6 +365,8 @@ export const systemRouter = trpc.router({
           message: 'Running updates...',
           code: 'TOO_MANY_REQUESTS',
         });
+      // The packages change, so the next summary has to check again.
+      lastUpdateCheck = null;
       execFileAsync('sudo', ['systemctl', 'start', 'hyparvisor-update']).catch(
         (_) => {}
       );
