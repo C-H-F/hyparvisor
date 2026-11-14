@@ -39,6 +39,7 @@ import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
 import {
+  bootMessages,
   collectMessages,
   message,
   rebootMessages,
@@ -376,6 +377,7 @@ export const systemRouter = trpc.router({
       return await collectMessages([
         async () => updateMessages(await getUpdateSummary()),
         rebootMessages,
+        bootMessages,
       ]);
     }),
   //#endregion getMessages
