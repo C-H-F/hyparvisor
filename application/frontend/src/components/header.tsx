@@ -4,11 +4,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/shadcn/ui/button';
 import {
   ArrowRight,
+  HardDrive,
   History,
   Inbox,
+  Info,
+  LifeBuoy,
   LogOut,
+  type LucideIcon,
   Mail,
+  MonitorX,
   PackageOpen,
+  PackageX,
+  PowerIcon,
   RefreshCw,
   Timer,
   User,
@@ -22,9 +29,24 @@ import {
 import { Avatar, AvatarFallback } from './shadcn/ui/avatar';
 
 type SessionInfo = Awaited<ReturnType<typeof client.user.getSessionInfo.query>>;
-type UpdateSummary = Awaited<
-  ReturnType<typeof client.system.getUpdateSummary.query>
->;
+type Message = Awaited<
+  ReturnType<typeof client.system.getMessages.query>
+>[number];
+
+const messageIcons: Record<string, LucideIcon> = {
+  updates: PackageOpen,
+  'update-failed': PackageX,
+  reboot: PowerIcon,
+  'boot-fallback': LifeBuoy,
+  disk: HardDrive,
+  'vm-crashed': MonitorX,
+};
+
+const severityStyles: Record<Message['severity'], string> = {
+  info: 'bg-sky-500/15 text-sky-500',
+  warning: 'bg-yellow-500/15 text-yellow-500',
+  error: 'bg-red-500/15 text-red-500',
+};
 
 // Below this, the remaining session time is highlighted.
 const WARN_BEFORE = 10 * 60 * 1000;
@@ -76,13 +98,14 @@ export default function Header() {
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [extending, setExtending] = useState(false);
-  const [updates, setUpdates] = useState<UpdateSummary | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
 
-  // The server caches the check, so this is cheap on every page load.
+  // Expensive checks are cached on the server, so this is cheap on every
+  // page load.
   useEffect(() => {
-    client.system.getUpdateSummary
+    client.system.getMessages
       .query()
-      .then(setUpdates)
+      .then(setMessages)
       .catch(() => {});
   }, []);
 
@@ -130,7 +153,6 @@ export default function Header() {
   };
 
   const warn = remaining < WARN_BEFORE;
-  const messageCount = updates && updates.count > 0 ? 1 : 0;
 
   return (
     <header className="mb-5 flex h-24 flex-row-reverse items-center p-2">
@@ -233,57 +255,43 @@ export default function Header() {
             variant="link"
             className="relative"
             aria-label={
-              messageCount
-                ? `Messages (${messageCount} new)`
+              messages.length
+                ? `Messages (${messages.length} new)`
                 : 'Messages'
             }
           >
             <Mail className="h-8 w-8 dark:text-gray-300" />
-            {messageCount > 0 && (
-              <span className="absolute right-1.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-yellow-500 px-1 text-xs font-semibold text-black ring-2 ring-background">
-                {messageCount > 9 ? '9+' : messageCount}
+            {messages.length > 0 && (
+              <span
+                className={
+                  'absolute right-1.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold ring-2 ring-background ' +
+                  (messages.some((x) => x.severity === 'error')
+                    ? 'bg-red-600 text-white'
+                    : 'bg-yellow-500 text-black')
+                }
+              >
+                {messages.length > 9 ? '9+' : messages.length}
               </span>
             )}
           </Button>
         </HoverCardTrigger>
-        <HoverCardContent align="end" className="mr-2 w-80 p-0">
+        <HoverCardContent align="end" className="mr-2 w-96 p-0">
           <div className="flex items-center justify-between px-4 py-3">
             <p className="font-medium">Messages</p>
-            {messageCount > 0 && (
+            {messages.length > 0 && (
               <span className="text-xs text-muted-foreground">
-                {messageCount} new
+                {messages.length} new
               </span>
             )}
           </div>
-          {updates && updates.count > 0 ? (
-            <Link
-              to="/system/update"
-              className="group flex gap-3 border-t px-4 py-3 hover:bg-accent"
-            >
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-yellow-500/15 text-yellow-500">
-                <PackageOpen className="h-4 w-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">
-                  {updates.count === 1
-                    ? '1 update available'
-                    : `${updates.count} updates available`}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {updates.packages.join(', ')}
-                  {updates.count > updates.packages.length ? ', …' : ''}
-                </p>
-                {updates.checkedAt && (
-                  <p
-                    className="mt-1 text-xs text-muted-foreground"
-                    title={dateFormat.format(updates.checkedAt)}
-                  >
-                    Checked {formatRelative(updates.checkedAt, now)}
-                  </p>
-                )}
-              </div>
-              <ArrowRight className="mt-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-            </Link>
+          {messages.length > 0 ? (
+            <ul className="max-h-[28rem] overflow-y-auto">
+              {messages.map((x) => (
+                <li key={x.id} className="border-t">
+                  <MessageItem message={x} now={now} />
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="flex flex-col items-center gap-2 border-t px-4 py-6 text-center text-sm text-muted-foreground">
               <Inbox className="h-6 w-6" />
@@ -293,5 +301,48 @@ export default function Header() {
         </HoverCardContent>
       </HoverCard>
     </header>
+  );
+}
+
+function MessageItem({ message, now }: { message: Message; now: number }) {
+  const Icon = messageIcons[message.kind] ?? Info;
+  const content = (
+    <>
+      <span
+        className={
+          'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ' +
+          severityStyles[message.severity]
+        }
+      >
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{message.title}</p>
+        {message.text && (
+          <p className="line-clamp-3 text-xs text-muted-foreground">
+            {message.text}
+          </p>
+        )}
+        {message.time !== null && (
+          <p
+            className="mt-1 text-xs text-muted-foreground"
+            title={dateFormat.format(message.time)}
+          >
+            {formatRelative(message.time, now)}
+          </p>
+        )}
+      </div>
+    </>
+  );
+  if (!message.link)
+    return <div className="flex gap-3 px-4 py-3">{content}</div>;
+  return (
+    <Link
+      to={message.link}
+      className="group flex gap-3 px-4 py-3 hover:bg-accent"
+    >
+      {content}
+      <ArrowRight className="mt-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    </Link>
   );
 }
