@@ -38,6 +38,12 @@ import {
 import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
+import {
+  collectMessages,
+  message,
+  updateMessages,
+  type UpdateSummary,
+} from '../system/messages.js';
 const execFileAsync = promisify(execFile);
 
 let webSocketShellRequestToken: ((timeoutMs: number) => string) | null = null;
@@ -192,6 +198,19 @@ const getUpdates = () => {
   return getUpdatesPromise;
 };
 
+// Number of available updates, checked at most every UPDATE_SUMMARY_MAX_AGE.
+async function getUpdateSummary(): Promise<UpdateSummary> {
+  if (!lastUpdateCheck || Date.now() - lastUpdateCheck.at > UPDATE_SUMMARY_MAX_AGE)
+    await getUpdates().catch(() => {});
+  if (!lastUpdateCheck) return { count: 0, packages: [], checkedAt: null };
+  const names = lastUpdateCheck.result.packages.map((x) => x.name);
+  return {
+    count: names.length,
+    packages: names.slice(0, 5),
+    checkedAt: lastUpdateCheck.at,
+  };
+}
+
 export const systemRouter = trpc.router({
   //#region getHostInfo
   getHostInfo: trpc.procedure
@@ -333,17 +352,31 @@ export const systemRouter = trpc.router({
     )
     .query(async function ({ ctx }) {
       await fetchUserFromSession(ctx.session);
-      if (!lastUpdateCheck || Date.now() - lastUpdateCheck.at > UPDATE_SUMMARY_MAX_AGE)
-        await getUpdates().catch(() => {});
-      if (!lastUpdateCheck) return { count: 0, packages: [], checkedAt: null };
-      const names = lastUpdateCheck.result.packages.map((x) => x.name);
-      return {
-        count: names.length,
-        packages: names.slice(0, 5),
-        checkedAt: lastUpdateCheck.at,
-      };
+      return await getUpdateSummary();
     }),
   //#endregion getUpdateSummary
+  //#region getMessages
+  getMessages: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/getMessages',
+        tags: ['system'],
+        summary: 'Messages about the state of the host, most severe first.',
+        description:
+          'Collects messages like available updates. Each message disappears once its cause is gone.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(message.array())
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await collectMessages([
+        async () => updateMessages(await getUpdateSummary()),
+      ]);
+    }),
+  //#endregion getMessages
   //#region update
   update: trpc.procedure
     .meta({
