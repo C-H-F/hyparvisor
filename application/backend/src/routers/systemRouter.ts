@@ -41,6 +41,7 @@ import { eq } from 'drizzle-orm';
 import {
   bootMessages,
   collectMessages,
+  diskMessages,
   message,
   rebootMessages,
   updateFailedMessages,
@@ -380,6 +381,7 @@ export const systemRouter = trpc.router({
         rebootMessages,
         bootMessages,
         updateFailedMessages,
+        diskMessages,
       ]);
     }),
   //#endregion getMessages

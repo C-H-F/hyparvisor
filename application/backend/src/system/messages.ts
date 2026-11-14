@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, stat, statfs } from 'node:fs/promises';
 import { release, uptime } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -183,6 +183,68 @@ export async function updateFailedMessages(): Promise<Message[]> {
       time: exit ? Number(exit[1]) * 1000 : null,
     },
   ];
+}
+
+// File systems to watch. Subvolumes of the same Btrfs report the same numbers
+// and are combined. /boot is small and also holds the kernels of the boot
+// snapshots.
+const WATCHED_PATHS = [
+  { path: '/', label: 'System' },
+  { path: '/var/lib/libvirt/images', label: 'VM images' },
+  { path: '/boot', label: 'Boot partition' },
+];
+const DISK_WARNING = 0.9;
+const DISK_ERROR = 0.95;
+
+function formatBytes(value: number) {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(unit > 2 ? 1 : 0)} ${units[unit]}`;
+}
+
+// A watched file system is nearly full.
+export async function diskMessages(): Promise<Message[]> {
+  const systems = new Map<
+    string,
+    { labels: string[]; path: string; used: number; free: number }
+  >();
+  for (const { path, label } of WATCHED_PATHS) {
+    const info = await statfs(path).catch(() => null);
+    if (!info || info.blocks === 0) continue;
+    const key = `${info.bsize}:${info.blocks}:${info.bfree}`;
+    const existing = systems.get(key);
+    if (existing) {
+      existing.labels.push(label);
+      continue;
+    }
+    systems.set(key, {
+      labels: [label],
+      path,
+      used: (info.blocks - info.bfree) * info.bsize,
+      free: info.bavail * info.bsize,
+    });
+  }
+  const messages: Message[] = [];
+  for (const { labels, path, used, free } of systems.values()) {
+    // Same calculation as df.
+    const usage = used / (used + free);
+    if (usage < DISK_WARNING) continue;
+    const name = labels.join(' and ');
+    messages.push({
+      id: `disk:${path}`,
+      kind: 'disk',
+      severity: usage >= DISK_ERROR ? 'error' : 'warning',
+      title: `${name}: disk space low`,
+      text: `${Math.floor(usage * 100)} % used, ${formatBytes(free)} free on ${path}.`,
+      link: null,
+      time: null,
+    });
+  }
+  return messages;
 }
 
 const severityOrder = { error: 0, warning: 1, info: 2 } as const;
