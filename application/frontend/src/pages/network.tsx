@@ -272,7 +272,12 @@ export function Networks() {
         ))}
       <div className="flex gap-4 flex-wrap">
         {switches
-          .filter((s) => !interfaces.some((i) => i.ovsSwitch === s.name))
+          // Switches of a physical interface are shown in its row above. Other
+          // ports, like the tap devices of running VMs, must not hide them.
+          .filter(
+            (s) =>
+              !interfaces.some((i) => i.isPhysical && i.ovsSwitch === s.name)
+          )
           .sort((a, b) => a.name.localeCompare(b.name))
           .map((sw) => (
             <VSwitch
