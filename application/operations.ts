@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { chmod, mkdir, mkdtemp, readdir, rm } from "fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, rm, symlink } from "fs/promises";
 import { homedir, networkInterfaces, tmpdir } from "os";
 import { join, resolve, sep } from "path";
 
@@ -366,8 +366,33 @@ async function buildPackage(args: string[]) {
   });
   const code = await proc.exited;
   if (code !== 0) fail(`makepkg failed with exit code ${code}.`);
+  await linkLatestPackage(join(import.meta.dir, "system"));
 }
 // #endregion signing keys
+
+const LATEST_PACKAGE = "hyparvisor-latest-x86_64.pkg.tar.zst";
+
+// Points hyparvisor-latest-x86_64.pkg.tar.zst (and .sig) at the newest
+// package, so that it can be installed without knowing its version.
+async function linkLatestPackage(dir: string) {
+  const packages = (await readdir(dir)).filter(
+    (x) => /^hyparvisor-.*\.pkg\.tar\.zst$/.test(x) && x !== LATEST_PACKAGE,
+  );
+  const times = await Promise.all(packages.map((x) => lstat(join(dir, x))));
+  const newest = packages
+    .map((name, i) => ({ name, time: times[i].mtimeMs }))
+    .sort((a, b) => b.time - a.time)[0]?.name;
+  if (!newest) return;
+  const link = async (name: string, target: string | null) => {
+    await rm(join(dir, name), { force: true });
+    if (target) await symlink(target, join(dir, name));
+  };
+  await link(LATEST_PACKAGE, newest);
+  // Without a signature, an old one must not stay next to the new package.
+  const signed = await Bun.file(join(dir, newest + ".sig")).exists();
+  await link(LATEST_PACKAGE + ".sig", signed ? newest + ".sig" : null);
+  console.log(`🔗 ${LATEST_PACKAGE} → ${newest}${signed ? " (signed)" : ""}`);
+}
 
 const pkg = await Bun.file("./package.json").json();
 const projects: string[] = Array.isArray(pkg.workspaces) ? pkg.workspaces : [];

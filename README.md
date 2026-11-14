@@ -98,6 +98,12 @@ bun run deploy
 
 This runs `makepkg -s` in `application/system`, which itself runs `bun run dist`. It builds the latest commit of your local repository, not uncommitted changes. The package is placed in `application/system`.
 
+After each build, `hyparvisor-latest-x86_64.pkg.tar.zst` (and `.sig`, if the package is signed) is a symlink to the newest package, so it can be installed without knowing the version:
+
+```
+sudo pacman -U http://<build-machine>:3000/hyparvisor-latest-x86_64.pkg.tar.zst
+```
+
 ## Package signing
 
 pacman verifies the signature of every package. Signed Hyparvisor packages can therefore be installed like any other package, and a system can tell whether a package really comes from you.
