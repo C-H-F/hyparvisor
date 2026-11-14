@@ -417,7 +417,7 @@ switch (task) {
                     (x) => `
                   <li><a href="/${x}">${x}</a></li>
                 `,
-                  )}
+                  ).join('')}
                 </ul>
               </body>
               </html>
