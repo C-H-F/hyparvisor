@@ -415,6 +415,35 @@ export const systemRouter = trpc.router({
       );
     }),
   //#endregion update
+  //#region power
+  power: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/system/power',
+        tags: ['system'],
+        summary: 'Reboots or powers off the host.',
+        description:
+          'Refused while pacman is running, because interrupting an update can leave the system unbootable. The action starts shortly after the response, so that it reaches the client.',
+        protect: true,
+      },
+    })
+    .input(z.object({ action: z.enum(['reboot', 'poweroff']) }))
+    .output(z.void())
+    .mutation(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      if (await isUpdating())
+        throw new TRPCError({
+          message: 'An update is running. Wait until it has finished.',
+          code: 'CONFLICT',
+        });
+      setTimeout(() => {
+        execFileAsync('sudo', ['systemctl', input.action]).catch((err) =>
+          console.error(`systemctl ${input.action} failed`, err)
+        );
+      }, 1000);
+    }),
+  //#endregion power
   //#region isUpdating
   isUpdating: trpc.procedure
     .meta({
