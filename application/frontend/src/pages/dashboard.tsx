@@ -108,7 +108,23 @@ export default function Dashboard() {
               unitSeparator: ' ',
             }) ?? '0 B'}
           </p>
-          <p className="text-sm">IPs: {ips.join(', ')}</p>
+          <p className="mb-1 text-xs text-muted-foreground">IP addresses</p>
+          {ips.length > 0 ? (
+            <ul className="space-y-1 text-sm">
+              {[...ips]
+                .sort((a, b) => +a.includes(':') - +b.includes(':'))
+                .map((ip) => (
+                  <li key={ip} className="flex items-center gap-2">
+                    <span className="w-9 shrink-0 rounded bg-muted px-1 text-center text-[10px] font-medium text-muted-foreground">
+                      {ip.includes(':') ? 'IPv6' : 'IPv4'}
+                    </span>
+                    <span className="break-all font-mono text-xs">{ip}</span>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">None</p>
+          )}
         </div>
       </Card>
       <Card className="relative m-3 inline-flex w-fit flex-row overflow-hidden">
