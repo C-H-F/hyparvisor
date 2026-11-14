@@ -137,6 +137,7 @@ Run them in `application/`:
 | `bun run key:subkey <name>` | Creates a signing subkey of the master key in `setup.sh`, exports only this secret subkey to `~/hyparvisor-signing-<name>.asc` (mode 0600) and updates `keys/`. `setup.sh` stays unchanged. Options: `--expire 2y`, `--out <file>`. |
 | `bun run key:export` | Writes the current public key from your keyring to `setup.sh` and `keys/` again, e.g. after revoking or renewing a subkey with gpg. Also converts the older format of `setup.sh`, which contained the subkeys. |
 | `bun run deploy --sign <name>` | Builds the pacman package and signs it with the named subkey, see [Signing a package](#signing-a-package). |
+| `bun run key:debug` | Creates a debug key without passphrase for test builds, see [Debug key](#debug-key). |
 | `bun run key:wkd <directory>` | Builds a Web Key Directory from `keys/hyparvisor.asc` in `<directory>/.well-known/openpgpkey/`, including a `.htaccess` for Apache. Needs no secret key. Option: `--domain <domain>` if the key has addresses of several domains. |
 
 The secret master key has to be available for `key:subkey`. Secret keys are never written into the repository.
@@ -191,6 +192,26 @@ HYPARVISOR_SIGNING_KEY=gitea bun run deploy
 `--sign` takes precedence over the environment variable. Without either, the package is built unsigned. The signature is placed next to the package as `.pkg.tar.zst.sig`, and `bun run serve` serves it as well.
 
 The operation checks that the secret part of the subkey is in your keyring before it starts the build, signs with exactly this subkey and sets `PACKAGER` to the user ID of the master key, unless `PACKAGER` is already set. pacman uses the email address in `PACKAGER` to find the subkey in the WKD.
+
+### Debug key
+
+For your own test builds, a separate debug key signs without asking for a passphrase:
+
+```
+cd application
+bun run key:debug
+bun run deploy --sign debug
+```
+
+It is not a subkey of the master key: a key without passphrase must never be trusted by every system installed with `setup.sh`. It is stored in its own keyring in `~/.local/share/hyparvisor/debug-gnupg` and has to be trusted explicitly on each test system. `bun run serve` delivers its public key:
+
+```
+curl -O http://<build-machine>:3000/hyparvisor-debug.asc
+sudo pacman-key --add hyparvisor-debug.asc
+sudo pacman-key --lsign-key <debug key fingerprint>
+```
+
+`key:debug` prints the fingerprint. Never trust the debug key on a production system.
 
 ### Installing a signed package
 

@@ -188,6 +188,8 @@ async function createSubkey(args: string[]) {
 
   const { fingerprint: master } = await readKeyBlock();
   if (!master) fail("setup.sh contains no master key. Run key:master first.");
+  if (name === DEBUG_KEY_NAME)
+    fail(`"${DEBUG_KEY_NAME}" is reserved for the debug key, see key:debug.`);
   const names = await readSubkeyNames();
   if ([...names.values()].includes(name))
     fail(`A subkey named "${name}" already exists. Revoke it or choose another name.`);
@@ -337,6 +339,55 @@ async function packagerFromPublicKey() {
   return uid?.split(":")[9];
 }
 
+// The debug key signs test builds without asking for a passphrase. It is a
+// key of its own, not a subkey of the master: a key without passphrase must
+// only be trusted by test systems, never by every system from setup.sh. It
+// lives in its own keyring outside of the repository.
+const DEBUG_KEY_NAME = "debug";
+const DEBUG_HOME = join(
+  process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"),
+  "hyparvisor",
+  "debug-gnupg",
+);
+const DEBUG_PUBLIC_KEY = join(DEBUG_HOME, "hyparvisor-debug.asc");
+
+async function debugKeyFingerprint() {
+  if (!(await Bun.file(join(DEBUG_HOME, "pubring.kbx")).exists())) return null;
+  const keys = parseColons(
+    await gpgOutput(["--with-colons", "--list-secret-keys"], DEBUG_HOME),
+  );
+  return keys[0]?.fingerprint ?? null;
+}
+
+async function createDebugKey() {
+  let fingerprint = await debugKeyFingerprint();
+  if (fingerprint) {
+    console.log(`🔑 The debug key ${fingerprint} already exists.`);
+  } else {
+    await mkdir(DEBUG_HOME, { recursive: true, mode: 0o700 });
+    await chmod(DEBUG_HOME, 0o700);
+    // An empty passphrase leaves the key unprotected, so signing never asks.
+    await gpgOutput(
+      ["--pinentry-mode", "loopback", "--passphrase", "",
+        "--quick-generate-key", "Hyparvisor Debug <debug@hyparvisor.invalid>",
+        "ed25519", "sign", "never"],
+      DEBUG_HOME,
+    );
+    fingerprint = await debugKeyFingerprint();
+    if (!fingerprint) fail("Could not create the debug key.");
+    console.log(`🔑 Created the debug key ${fingerprint} in ${DEBUG_HOME}`);
+  }
+  await Bun.write(
+    DEBUG_PUBLIC_KEY,
+    await gpgOutput(["--armor", "--export", fingerprint], DEBUG_HOME),
+  );
+  console.log(`📤 Public key: ${DEBUG_PUBLIC_KEY} (also served by "bun run serve")`);
+  console.log("   Trust it on a test system only:");
+  console.log("   curl -O http://<build-machine>:3000/hyparvisor-debug.asc");
+  console.log("   sudo pacman-key --add hyparvisor-debug.asc");
+  console.log(`   sudo pacman-key --lsign-key ${fingerprint}`);
+}
+
 // Builds the pacman package with makepkg, signed if a subkey is chosen.
 async function buildPackage(args: string[]) {
   const signIndex = args.indexOf("--sign");
@@ -347,7 +398,14 @@ async function buildPackage(args: string[]) {
   const signer = (signIndex >= 0 ? args[signIndex + 1] : process.env.HYPARVISOR_SIGNING_KEY) ?? "";
   const env: Record<string, string | undefined> = { ...process.env, HYPARVISOR_PACKAGING: "1" };
   const makepkgArgs = ["makepkg", "-s"];
-  if (signer) {
+  if (signer === DEBUG_KEY_NAME) {
+    const fingerprint = await debugKeyFingerprint();
+    if (!fingerprint) fail("There is no debug key yet. Run key:debug first.");
+    // makepkg runs gpg, which uses this keyring then.
+    env.GNUPGHOME = DEBUG_HOME;
+    makepkgArgs.push("--sign", "--key", fingerprint);
+    console.log(`🔏 Signing with the debug key ${fingerprint} (test systems only)`);
+  } else if (signer) {
     const subkey = await resolveSigningSubkey(signer);
     await checkSecretSubkey(subkey);
     makepkgArgs.push("--sign", "--key", `${subkey}!`);
@@ -415,6 +473,9 @@ switch (task) {
   case "key-export":
     await exportKeys();
     break;
+  case "key-debug":
+    await createDebugKey();
+    break;
   case "key-wkd":
     await buildWkd(process.argv.slice(3));
     break;
@@ -436,6 +497,7 @@ switch (task) {
                 <h1>Index of /</h1>
                 <ul>
                   <li><a href="/setup.sh">setup.sh</a></li>
+                  ${(await Bun.file(DEBUG_PUBLIC_KEY).exists()) ? '<li><a href="/hyparvisor-debug.asc">hyparvisor-debug.asc</a></li>' : ''}
                 ${files
                   .filter((x) => /\.pkg\.tar\.zst(\.sig)?$/.test(x))
                   .map(
@@ -449,6 +511,14 @@ switch (task) {
           `,
             { status: 200, headers: { "Content-Type": "text/html" } },
           );
+        }
+
+        if (url.pathname === "/hyparvisor-debug.asc") {
+          const key = Bun.file(DEBUG_PUBLIC_KEY);
+          if (await key.exists()) {
+            console.log(`📤 Serving: ${url.pathname}`);
+            return new Response(key);
+          }
         }
 
         const filePath =
