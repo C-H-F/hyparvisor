@@ -137,6 +137,7 @@ Run them in `application/`:
 | `bun run key:subkey <name>` | Creates a signing subkey of the master key in `setup.sh`, exports only this secret subkey to `~/hyparvisor-signing-<name>.asc` (mode 0600) and updates `keys/`. `setup.sh` stays unchanged. Options: `--expire 2y`, `--out <file>`. |
 | `bun run key:export` | Writes the current public key from your keyring to `setup.sh` and `keys/` again, e.g. after revoking or renewing a subkey with gpg. Also converts the older format of `setup.sh`, which contained the subkeys. |
 | `bun run deploy --sign <name>` | Builds the pacman package and signs it with the named subkey, see [Signing a package](#signing-a-package). |
+| `bun run sign --sign <name>` | Signs the packages of the last build again, e.g. after the passphrase prompt timed out, and updates the latest symlink. |
 | `bun run key:debug` | Creates a debug key without passphrase for test builds, see [Debug key](#debug-key). |
 | `bun run key:wkd <directory>` | Builds a Web Key Directory from `keys/hyparvisor.asc` in `<directory>/.well-known/openpgpkey/`, including a `.htaccess` for Apache. Needs no secret key. Option: `--domain <domain>` if the key has addresses of several domains. |
 
@@ -192,6 +193,14 @@ HYPARVISOR_SIGNING_KEY=gitea bun run deploy
 `--sign` takes precedence over the environment variable. Without either, the package is built unsigned. The signature is placed next to the package as `.pkg.tar.zst.sig`, and `bun run serve` serves it as well.
 
 The operation checks that the secret part of the subkey is in your keyring before it starts the build, signs with exactly this subkey and sets `PACKAGER` to the user ID of the master key, unless `PACKAGER` is already set. pacman uses the email address in `PACKAGER` to find the subkey in the WKD.
+
+If the passphrase prompt timed out, the package is built but unsigned. Sign it without building again:
+
+```
+bun run sign --sign gitea
+```
+
+Running `deploy --sign <name>` again without new commits does the same: makepkg refuses to build a version twice, so `deploy` only adds the missing signature. To really build the same version again, add `--force`.
 
 ### Debug key
 

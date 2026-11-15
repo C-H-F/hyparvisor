@@ -388,43 +388,125 @@ async function createDebugKey() {
   console.log(`   sudo pacman-key --lsign-key ${fingerprint}`);
 }
 
+// The key to sign packages with: the debug key, or a subkey by name or
+// fingerprint. Returns null for unsigned builds.
+type Signer = {
+  // The key for gpg -u, with "!" for a subkey so gpg does not pick another.
+  key: string;
+  // Environment for makepkg and gpg: the keyring and the packager.
+  env: Record<string, string | undefined>;
+};
+
+async function resolveSigner(name: string): Promise<Signer | null> {
+  if (!name) return null;
+  if (name === DEBUG_KEY_NAME) {
+    const fingerprint = await debugKeyFingerprint();
+    if (!fingerprint) fail("There is no debug key yet. Run key:debug first.");
+    console.log(`🔏 Signing with the debug key ${fingerprint} (test systems only)`);
+    // gpg uses this keyring then, also when makepkg runs it.
+    return { key: fingerprint, env: { GNUPGHOME: DEBUG_HOME } };
+  }
+  const subkey = await resolveSigningSubkey(name);
+  await checkSecretSubkey(subkey);
+  const packager = process.env.PACKAGER || (await packagerFromPublicKey());
+  console.log(`🔏 Signing with ${name === subkey ? subkey : `"${name}" ${subkey}`}`);
+  console.log(`📦 Packager: ${packager ?? "(not set)"}`);
+  return { key: `${subkey}!`, env: { PACKAGER: packager } };
+}
+
+// "--sign <name>", or HYPARVISOR_SIGNING_KEY.
+function signerName(args: string[], usage: string) {
+  const index = args.indexOf("--sign");
+  if (index >= 0 && !args[index + 1]) fail(usage);
+  return (index >= 0 ? args[index + 1] : process.env.HYPARVISOR_SIGNING_KEY) ?? "";
+}
+
+const SYSTEM_DIR = join(import.meta.dir, "system");
+
+// The package files of the pkgver in the PKGBUILD, which makepkg updates on
+// every build: the packages of the last build.
+async function currentPackages() {
+  const proc = Bun.spawn(["makepkg", "--packagelist"], {
+    cwd: SYSTEM_DIR,
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const output = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) fail("makepkg --packagelist failed.");
+  return output.split("\n").filter(Boolean);
+}
+
+// Signs packages like makepkg does, e.g. after the passphrase prompt of a
+// build timed out. Existing signatures are replaced.
+async function signPackages(files: string[], signer: Signer) {
+  for (const file of files) {
+    if (!(await Bun.file(file).exists())) fail(`${file} has not been built yet. Run deploy first.`);
+    const proc = Bun.spawn(
+      ["gpg", "--detach-sign", "--use-agent", "--no-armor", "--yes", "-u", signer.key, file],
+      { env: { ...process.env, ...signer.env }, stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+    );
+    if ((await proc.exited) !== 0) fail(`Could not sign ${file}.`);
+    console.log(`🔏 Signed ${file.split(sep).pop()}`);
+  }
+}
+
+// Signs the packages of the last build: bun run sign --sign <name>
+async function signLastBuild(args: string[]) {
+  const signer = await resolveSigner(signerName(args, "Usage: bun run sign --sign <subkey name>"));
+  if (!signer) fail("Usage: bun run sign --sign <subkey name> (or set HYPARVISOR_SIGNING_KEY)");
+  await signPackages(await currentPackages(), signer);
+  await linkLatestPackage(SYSTEM_DIR);
+}
+
+// makepkg exit codes, from /usr/share/makepkg/util/error.sh.
+const MAKEPKG_ALREADY_BUILT = 13;
+const MAKEPKG_SIGNING_FAILED = 16;
+
 // Builds the pacman package with makepkg, signed if a subkey is chosen.
+// --force rebuilds a version that has been built already.
 async function buildPackage(args: string[]) {
-  const signIndex = args.indexOf("--sign");
-  if (signIndex >= 0 && !args[signIndex + 1]) fail("Usage: bun run deploy [--sign <subkey name>]");
+  const usage = "Usage: bun run deploy [--sign <subkey name>] [--force]";
   // makepkg runs "bun run dist" itself, never "deploy" again.
   if (process.env.HYPARVISOR_PACKAGING)
     fail("deploy must not be called from within makepkg. Use dist there.");
-  const signer = (signIndex >= 0 ? args[signIndex + 1] : process.env.HYPARVISOR_SIGNING_KEY) ?? "";
-  const env: Record<string, string | undefined> = { ...process.env, HYPARVISOR_PACKAGING: "1" };
+  const signer = await resolveSigner(signerName(args, usage));
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ...signer?.env,
+    HYPARVISOR_PACKAGING: "1",
+  };
   const makepkgArgs = ["makepkg", "-s"];
-  if (signer === DEBUG_KEY_NAME) {
-    const fingerprint = await debugKeyFingerprint();
-    if (!fingerprint) fail("There is no debug key yet. Run key:debug first.");
-    // makepkg runs gpg, which uses this keyring then.
-    env.GNUPGHOME = DEBUG_HOME;
-    makepkgArgs.push("--sign", "--key", fingerprint);
-    console.log(`🔏 Signing with the debug key ${fingerprint} (test systems only)`);
-  } else if (signer) {
-    const subkey = await resolveSigningSubkey(signer);
-    await checkSecretSubkey(subkey);
-    makepkgArgs.push("--sign", "--key", `${subkey}!`);
-    env.PACKAGER ||= await packagerFromPublicKey();
-    console.log(`🔏 Signing with ${signer === subkey ? subkey : `"${signer}" ${subkey}`}`);
-    console.log(`📦 Packager: ${env.PACKAGER ?? "(not set)"}`);
-  } else {
-    console.log("⚠️  Building an unsigned package. Use --sign <name> or HYPARVISOR_SIGNING_KEY.");
-  }
+  if (args.includes("--force")) makepkgArgs.push("-f");
+  if (signer) makepkgArgs.push("--sign", "--key", signer.key);
+  else console.log("⚠️  Building an unsigned package. Use --sign <name> or HYPARVISOR_SIGNING_KEY.");
   const proc = Bun.spawn(makepkgArgs, {
-    cwd: join(import.meta.dir, "system"),
+    cwd: SYSTEM_DIR,
     env,
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",
   });
   const code = await proc.exited;
-  if (code !== 0) fail(`makepkg failed with exit code ${code}.`);
-  await linkLatestPackage(join(import.meta.dir, "system"));
+  if (code === MAKEPKG_ALREADY_BUILT) {
+    // Nothing changed since the last build. Only a missing signature is
+    // worth doing something about, a rebuild would give the same package.
+    const files = await currentPackages();
+    const unsigned = [];
+    for (const file of files) if (!(await Bun.file(file + ".sig").exists())) unsigned.push(file);
+    if (signer && unsigned.length > 0) {
+      console.log("ℹ️  This version has been built already, it only lacks a signature.");
+      await signPackages(unsigned, signer);
+    } else {
+      console.log("ℹ️  This version has been built already. Use --force to build it again.");
+    }
+  } else if (code === MAKEPKG_SIGNING_FAILED) {
+    // The package has been built, signing it can be repeated on its own.
+    await linkLatestPackage(SYSTEM_DIR);
+    fail("Signing failed, the package is unsigned. Sign it with: bun run sign --sign <name>");
+  } else if (code !== 0) {
+    fail(`makepkg failed with exit code ${code}.`);
+  }
+  await linkLatestPackage(SYSTEM_DIR);
 }
 // #endregion signing keys
 
@@ -433,13 +515,15 @@ const LATEST_PACKAGE = "hyparvisor-latest-x86_64.pkg.tar.zst";
 // Points hyparvisor-latest-x86_64.pkg.tar.zst (and .sig) at the newest
 // package, so that it can be installed without knowing its version.
 async function linkLatestPackage(dir: string) {
-  const packages = (await readdir(dir)).filter(
-    (x) => /^hyparvisor-.*\.pkg\.tar\.zst$/.test(x) && x !== LATEST_PACKAGE,
+  const packages = (await readdir(dir)).filter((x) =>
+    /^hyparvisor-.*\.pkg\.tar\.zst$/.test(x),
   );
-  const times = await Promise.all(packages.map((x) => lstat(join(dir, x))));
+  const stats = await Promise.all(packages.map((x) => lstat(join(dir, x))));
+  // Only real packages, no links like the latest one itself.
   const newest = packages
-    .map((name, i) => ({ name, time: times[i].mtimeMs }))
-    .sort((a, b) => b.time - a.time)[0]?.name;
+    .map((name, i) => ({ name, stat: stats[i] }))
+    .filter((x) => x.stat.isFile())
+    .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)[0]?.name;
   if (!newest) return;
   const link = async (name: string, target: string | null) => {
     await rm(join(dir, name), { force: true });
@@ -469,6 +553,9 @@ switch (task) {
     break;
   case "deploy":
     await buildPackage(process.argv.slice(3));
+    break;
+  case "sign":
+    await signLastBuild(process.argv.slice(3));
     break;
   case "key-export":
     await exportKeys();

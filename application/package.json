@@ -16,6 +16,7 @@
     "build": "bun operations.ts build",
     "dist": "bun operations.ts dist",
     "deploy": "bun operations.ts deploy",
+    "sign": "bun operations.ts sign",
     "typecheck": "bun operations.ts typecheck"
   },
   "workspaces": [
