@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { trpc } from '../trpc.js';
 import { string, z } from 'zod';
 import { fetchUserFromSession } from '../trpcUtils.js';
-import { XMLParser, XMLBuilder } from 'fast-xml-parser';
+import { buildXml, parseXml } from '../xml/xml.js';
 import bytes from 'bytes-iec';
 import { withFile } from 'tmp-promise';
 import { writeFile, readFile } from 'fs/promises';
@@ -291,10 +291,7 @@ export const vmRouter = trpc.router({
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
 
-      const parser = new XMLParser({
-        ignoreAttributes: true,
-      });
-      const name = parser.parse(input.xml).domain.name;
+      const name = parseXml(input.xml, 'domain').name;
       if (name !== input.name)
         throw new TRPCError({
           code: 'METHOD_NOT_SUPPORTED',
@@ -321,11 +318,7 @@ export const vmRouter = trpc.router({
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
       const xml = await getDomainXml(input.name);
-      const parser = new XMLParser({
-        attributeNamePrefix: '@',
-        ignoreAttributes: false,
-      });
-      const parsedXml = parser.parse(xml).domain;
+      const parsedXml = parseXml(xml, 'domain');
       const result = vmDefinitionFromXml(parsedXml);
       try {
         return vmDefinition.parse(result);
@@ -355,11 +348,7 @@ export const vmRouter = trpc.router({
     .mutation(async function ({ input: definition, ctx }) {
       await fetchUserFromSession(ctx.session);
       const result = vmDefinitionToXml(definition);
-      const builder = new XMLBuilder({
-        attributeNamePrefix: '@',
-        ignoreAttributes: false,
-      });
-      const xml = builder.build({ domain: result });
+      const xml = buildXml('domain', result);
       try {
         await setDomainXml(xml);
       } catch (ex) {
@@ -638,11 +627,7 @@ export const vmRouter = trpc.router({
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
       const xml = await getNetworkXml(input.uuid ?? input.name ?? '');
-      const parser = new XMLParser({
-        attributeNamePrefix: '@',
-        ignoreAttributes: false,
-      });
-      const parsedXml = parser.parse(xml).network;
+      const parsedXml = parseXml(xml, 'network');
       console.log('NetworkDefinitionXML', parsedXml);
 
       const result = networkDefinitionFromXml(parsedXml);
@@ -674,11 +659,7 @@ export const vmRouter = trpc.router({
         //genuuid
       }
       const result = networkDefinitionToXml(definition);
-      const builder = new XMLBuilder({
-        attributeNamePrefix: '@',
-        ignoreAttributes: false,
-      });
-      await setNetworkXml(builder.build({ network: result }));
+      await setNetworkXml(buildXml('network', result));
 
       if (definition.uuid) return definition.uuid;
       const { stdout } = await execFileAsync('virsh', [
