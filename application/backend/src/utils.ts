@@ -1,14 +1,6 @@
 import { platform, networkInterfaces, NetworkInterfaceInfo } from 'os';
 import * as fs from 'fs/promises';
 import type { Duplex } from 'stream';
-export function isEmptyObject(obj: any) {
-  return (
-    obj &&
-    Object.keys(obj).length === 0 &&
-    Object.getPrototypeOf(obj) === Object.prototype
-  );
-}
-
 export function getOsShell() {
   return platform() === 'win32' ? 'powershell.exe' : '/bin/bash';
 }

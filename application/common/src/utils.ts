@@ -37,9 +37,3 @@ export function mapObjectValues<K extends string | number | symbol, V, VO>(
 ) {
   return mapObject(obj, (key, value) => [key, callbackfn(value, key)]);
 }
-
-export type DeepPartial<T> = T extends object
-  ? {
-      [P in keyof T]?: DeepPartial<T[P]>;
-    }
-  : T;

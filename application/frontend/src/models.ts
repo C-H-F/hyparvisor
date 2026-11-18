@@ -5,9 +5,8 @@ export type VmDefinition = Awaited<
   ReturnType<typeof client.vm.getDefinition.query>
 >;
 export type Device = VmDefinition['devices'][0];
+// The VNC fields of a graphics device are set for type vnc.
 export type GraphicsDevice = Extract<Device, { deviceType: 'graphics' }>;
-// The VNC fields are part of every graphics device, set for type vnc.
-export type VncGraphicsDevice = GraphicsDevice;
 
 export type Network = Awaited<
   ReturnType<typeof client.vm.getNetworks.query>

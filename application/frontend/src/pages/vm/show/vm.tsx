@@ -30,7 +30,7 @@ import {
 import { ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import bytes from 'bytes-iec';
-import { Device, VmDefinition, VmInfo, VncGraphicsDevice } from '@/models';
+import { Device, GraphicsDevice, VmDefinition, VmInfo } from '@/models';
 import { CpuConfigurationDialog } from '@/components/dialogs/cpu-configuration-dialog';
 import { MemoryConfigurationDialog } from '@/components/dialogs/memory-configuration-dialog';
 import ComboBox from '@/components/combobox';
@@ -804,7 +804,7 @@ export default function ShowVm() {
                     device.graphicsDevice === 'vnc'
                   ) {
                     // With autoport, the port is only known while running.
-                    const port = (device as VncGraphicsDevice).port ?? -1;
+                    const port = (device as GraphicsDevice).port ?? -1;
                     key = `vnc@${port}`;
                     text = port >= 0 ? `VNC @ ${port}` : 'VNC';
                     icon = <Monitor />;
