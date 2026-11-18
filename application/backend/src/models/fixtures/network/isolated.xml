@@ -1,0 +1,21 @@
+<network ipv6='yes' trustGuestRxFilters='no'>
+  <name>isolated</name>
+  <uuid>0e7a3c1b-2f4d-4a6e-8b9c-1d2e3f4a5b6c</uuid>
+  <metadata>
+    <app1:foo xmlns:app1='http://app1.org/app1/'>fizz</app1:foo>
+  </metadata>
+  <bridge name='virbr1' stp='on' delay='0'/>
+  <mtu size='9000'/>
+  <domain name='example.com' localOnly='no'/>
+  <dns>
+    <host ip='192.168.123.10'>
+      <hostname>myhost</hostname>
+    </host>
+  </dns>
+  <ip family='ipv6' address='2001:db8:ca2:2::1' prefix='64'/>
+  <portgroup name='engineering' default='yes'>
+    <bandwidth>
+      <inbound average='1000' peak='5000' burst='5120'/>
+    </bandwidth>
+  </portgroup>
+</network>

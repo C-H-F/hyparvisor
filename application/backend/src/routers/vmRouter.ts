@@ -25,8 +25,8 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { convert } from '../utils.js';
 import {
   networkDefinition,
-  networkDefinitionFromXml,
-  networkDefinitionToXml,
+  readNetworkDefinition,
+  writeNetworkDefinition,
 } from '../models/network.js';
 import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
 import jwt from 'jsonwebtoken';
@@ -623,21 +623,12 @@ export const vmRouter = trpc.router({
     .input(
       z.object({ name: z.string().optional(), uuid: z.string().optional() })
     )
-    .output(networkDefinition.deepPartial().nullable())
+    .output(networkDefinition)
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      const xml = await getNetworkXml(input.uuid ?? input.name ?? '');
-      const parsedXml = parseXml(xml, 'network');
-      console.log('NetworkDefinitionXML', parsedXml);
-
-      const result = networkDefinitionFromXml(parsedXml);
-      try {
-        networkDefinition.deepPartial().nullable().parse(result);
-      } catch (ex) {
-        console.log('RESULT', result);
-        throw ex;
-      }
-      return result;
+      return readNetworkDefinition(
+        await getNetworkXml(input.uuid ?? input.name ?? '')
+      );
     }),
   //#endregion getNetworkDefinition
   //#region setNetworkDefinition
@@ -648,18 +639,19 @@ export const vmRouter = trpc.router({
         path: '/vm/setNetworkDefinition',
         tags: ['vm'],
         summary: 'Sets a virtual network.',
+        description:
+          'Creates a network without uuid, otherwise changes the network with this uuid. Only the fields of the definition are changed, the rest of the network XML is kept. Fields left out are removed.',
         protect: true,
       },
     })
-    .input(networkDefinition.deepPartial())
+    .input(networkDefinition)
     .output(z.string())
     .mutation(async function ({ input: definition, ctx }) {
       await fetchUserFromSession(ctx.session);
-      if (!definition.uuid) {
-        //genuuid
-      }
-      const result = networkDefinitionToXml(definition);
-      await setNetworkXml(buildXml('network', result));
+      const existingXml = definition.uuid
+        ? await getNetworkXml(definition.uuid)
+        : undefined;
+      await setNetworkXml(writeNetworkDefinition(definition, existingXml));
 
       if (definition.uuid) return definition.uuid;
       const { stdout } = await execFileAsync('virsh', [
@@ -777,9 +769,11 @@ async function setDomainXml(xml: string) {
     });
   }
 }
+// The persistent configuration, without the state of an active network.
 async function getNetworkXml(network: string) {
   const { stdout: xml } = await execFileAsync('virsh', [
     'net-dumpxml',
+    '--inactive',
     '--network',
     network,
   ]);

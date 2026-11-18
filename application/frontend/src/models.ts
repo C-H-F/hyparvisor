@@ -33,19 +33,18 @@ export type NetworkInterface = Awaited<
   ReturnType<typeof client.system.getNetworkInterfaces.query>
 >[0];
 
-export type NetworkDefinition = NonNullable<
-  Awaited<ReturnType<typeof client.vm.getNetworkDefinition.query>>
+export type NetworkDefinition = Awaited<
+  ReturnType<typeof client.vm.getNetworkDefinition.query>
 >;
 export function makeDefaultNetworkDefinition(): NetworkDefinition {
   return {
     name: '',
     title: '',
     description: '',
-    forward: { mode: 'hostdev' },
-    bridge: {
-      name: '',
-    },
+    forward: { mode: 'hostdev', interfaces: [] },
+    bridge: {},
     ipv6: false,
     uuid: '',
+    openvswitch: false,
   };
 }

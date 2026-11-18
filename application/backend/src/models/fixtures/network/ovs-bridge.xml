@@ -1,0 +1,8 @@
+<network>
+  <name>vswitch0</name>
+  <uuid>2b6a0f3e-7b0c-4c1e-9a43-5f0c1d9e8a10</uuid>
+  <description>From Hyparvisor automatically creatednetwork for bridge "vswitch0"</description>
+  <forward mode='bridge'/>
+  <bridge name='vswitch0'/>
+  <virtualport type='openvswitch'/>
+</network>

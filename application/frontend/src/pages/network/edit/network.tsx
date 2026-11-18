@@ -40,10 +40,6 @@ const forwardModes = {
 } as const;
 type ForwardMode = keyof typeof forwardModes;
 
-type DeepPartialNetworkDefinition = Parameters<
-  typeof client.vm.setNetworkDefinition.mutate
->[0];
-
 export default function Network() {
   // const [forwardMode, setForwardMode] = useState<
   //   'nat' | 'bridge' | 'hostdev' | 'passthrough' | 'private' | 'route' | 'open'
@@ -362,14 +358,11 @@ export default function Network() {
   async function save() {
     setApplying(true);
     try {
-      const data: DeepPartialNetworkDefinition =
-        structuredClone(networkDefinition);
-      if (data.uuid === '') delete data.uuid;
-      if (data.title === '') delete data.title;
-      if (data.bridge?.name === '') delete data.bridge.name;
-      if (data.description === '') delete data.description;
-
-      const uuid = await client.vm.setNetworkDefinition.mutate(data);
+      // Empty values remove the setting, other settings of the network
+      // are kept by the server.
+      const uuid = await client.vm.setNetworkDefinition.mutate(
+        networkDefinition
+      );
       navigate('/network/edit/' + encodeURIComponent(uuid));
     } catch (exc) {
       const errorMessage =

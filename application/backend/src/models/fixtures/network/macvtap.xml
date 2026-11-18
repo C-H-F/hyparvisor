@@ -1,0 +1,9 @@
+<network>
+  <name>direct-macvtap</name>
+  <uuid>5d1c7a52-0d2e-4b8f-a1f6-3c9e2b7d4e01</uuid>
+  <title>Direct</title>
+  <forward mode='bridge'>
+    <interface dev='eth20'/>
+    <interface dev='eth21'/>
+  </forward>
+</network>
