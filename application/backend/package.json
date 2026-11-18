@@ -12,6 +12,7 @@
     "_build": "bun build --target bun --sourcemap=inline --minify src/server.ts --outfile _dist/hyparvisor.js",
     "clean": "rimraf ./_dist && rimraf ./_drizzle",
     "typecheck": "tsc --noEmit",
+    "test": "bun test",
     "build": "bun run typecheck && bun build --compile src/server.ts --outfile _dist/hyparvisor --target bun-linux-x64-baseline",
     "gen-sql": "drizzle-kit generate:sqlite --schema=./src/database/schema.ts --out=./_drizzle"
   },
