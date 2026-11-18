@@ -228,7 +228,8 @@ export function list<T, I>(
 }
 
 // A value that is used when the XML has none. Writing the default removes
-// the value from the XML, e.g. an empty title removes <title>.
+// another value from the XML, e.g. an empty title removes <title>. If the
+// XML states the default explicitly, it stays.
 export function withDefault<T>(
   codec: Codec<T | undefined>,
   fallback: T
@@ -238,8 +239,21 @@ export function withDefault<T>(
       .unwrap()
       .default(fallback as any) as any,
     read: (node) => codec.read(node) ?? fallback,
-    write: (node, value) =>
-      codec.write(node, value === fallback ? undefined : value),
+    write(node, value) {
+      if (value === undefined || value === fallback) {
+        if (codec.read(node) !== fallback) codec.write(node, undefined);
+      } else codec.write(node, value);
+    },
+  };
+}
+
+// A value that is not in the XML but given by the context, like the type
+// of a device, which is the name of its element.
+export function constant<const T extends string>(value: T): Codec<T> {
+  return {
+    schema: z.literal(value) as z.ZodType<T>,
+    read: () => value,
+    write() {},
   };
 }
 

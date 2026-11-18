@@ -170,6 +170,16 @@ describe('withDefault', () => {
     title.write(node, '');
     expect(node).toEqual({});
   });
+
+  test('keeps a default the XML states explicitly', () => {
+    const device = withDefault(attr('device', str), 'disk');
+    const node = parseXml('<disk device="disk"/>', 'disk');
+    device.write(node, 'disk');
+    expect(node).toEqual({ '@device': 'disk' });
+    device.write(node, 'cdrom');
+    device.write(node, 'disk');
+    expect(node).toEqual({});
+  });
 });
 
 describe('schema', () => {
