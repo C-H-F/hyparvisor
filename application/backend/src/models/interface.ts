@@ -1,35 +1,60 @@
-import { z } from 'zod';
 import {
-  networkInterfaceDevice,
-  networkInterfaceFromXml,
-  networkInterfaceToXml,
-} from './networkInterface.js';
+  attr,
+  child,
+  constant,
+  type Infer,
+  object,
+  oneOf,
+  readOnly,
+  str,
+} from '../xml/codec.js';
 
-const unknownInterfaceDevice = z.object({
-  deviceType: z.literal('interface'),
-  interfaceType: z.literal('unknown'),
+// A network adapter of a VM.
+// https://libvirt.org/formatdomain.html#network-interfaces
+
+export const interfaceCodec = object({
+  deviceType: constant('interface'),
+  // Identifies the device when saving, see device.ts.
+  key: readOnly(child('alias', attr('name', str))),
+  interfaceType: attr(
+    'type',
+    oneOf([
+      'network',
+      'bridge',
+      'direct',
+      'user',
+      'ethernet',
+      'vhostuser',
+      'hostdev',
+    ])
+  ),
+  // Assigned by libvirt if missing.
+  macAddress: child('mac', attr('address', str)),
+  // For type network.
+  sourceNetwork: child('source', attr('network', str)),
+  // For type bridge.
+  sourceBridge: child('source', attr('bridge', str)),
+  model: child(
+    'model',
+    attr(
+      'type',
+      oneOf([
+        // 1 Gbit/s and faster
+        'virtio',
+        'e1000',
+        'e1000e',
+        // 10/100 Mbit/s
+        'i82551',
+        'i82557b',
+        'i82559er',
+        'rtl8139',
+        'pcnet',
+        // 10 Mbit/s
+        'ne2k_isa',
+        'ne2k_pci',
+      ])
+    )
+  ),
 });
 
-export const interfaceDevice = z.union([
-  unknownInterfaceDevice,
-  networkInterfaceDevice,
-]);
-export type InterfaceDevice = z.infer<typeof interfaceDevice>;
-
-export function interfaceFromXml(mutXmlData: unknown): InterfaceDevice {
-  if (!mutXmlData || typeof mutXmlData !== 'object')
-    throw new Error('Object expected. Got ' + JSON.stringify(mutXmlData));
-  if ('@type' in mutXmlData && mutXmlData['@type'] === 'network')
-    return networkInterfaceFromXml(mutXmlData);
-  if ('@type' in mutXmlData && mutXmlData['@type'] === 'bridge')
-    return networkInterfaceFromXml(mutXmlData);
-  return {
-    deviceType: 'interface',
-    interfaceType: 'unknown',
-  };
-}
-
-export function interfaceToXml(device: Partial<InterfaceDevice>) {
-  if (device.interfaceType === 'network') return networkInterfaceToXml(device);
-  return {};
-}
+export type InterfaceDevice = Infer<typeof interfaceCodec>;

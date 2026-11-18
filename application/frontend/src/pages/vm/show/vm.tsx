@@ -682,7 +682,9 @@ export default function ShowVm() {
                                 type: 'file',
                                 source: { type: 'file', value: file },
                                 device: 'disk',
+                                driver: {},
                                 target: { bus: 'sata', dev: getNextHdDev() },
+                                readonly: false,
                               });
                             }}
                           >
@@ -705,7 +707,9 @@ export default function ShowVm() {
                                 type: 'file',
                                 source: { type: 'file', value: file },
                                 device: 'cdrom',
+                                driver: {},
                                 target: { bus: 'sata', dev: getNextHdDev() },
+                                readonly: true,
                               });
                             }}
                           >
@@ -727,6 +731,9 @@ export default function ShowVm() {
                                 type: 'file',
                                 source: { type: 'file', value: file },
                                 device: 'floppy',
+                                driver: {},
+                                target: {},
+                                readonly: false,
                               });
                             }}
                           >
@@ -806,24 +813,25 @@ export default function ShowVm() {
                   if (
                     device.deviceType === 'disk' &&
                     device.device === 'cdrom' &&
-                    device.source.type === 'file'
+                    device.source?.type === 'file'
                   ) {
-                    key = `cdrom@${device.source}`;
+                    key = `cdrom@${device.source.value}`;
                     text = `${device.source.value}`;
                     icon = <Disc />;
                   }
                   if (
                     device.deviceType === 'disk' &&
                     device.device === 'disk' &&
-                    device.source.type === 'file'
+                    device.source?.type === 'file'
                   ) {
-                    key = `disk@${device.source}`;
+                    key = `disk@${device.source.value}`;
                     text = `${device.source.value}`;
                     icon = <HardDrive />;
                   }
                   if (
                     device.deviceType === 'interface' &&
-                    device.interfaceType === 'network'
+                    (device.interfaceType === 'network' ||
+                      device.interfaceType === 'bridge')
                   ) {
                     if (device.sourceBridge) {
                       key = `newtork-switch@${device.sourceBridge}`;
@@ -831,14 +839,13 @@ export default function ShowVm() {
                       icon = <ArrowRightLeftIcon />;
                     } else {
                       key = `network@${device.macAddress}`;
-                      text = `${device.macAddress} -> ${device.sourceNetwork} ${device.alias}`;
+                      text = `${device.macAddress ?? 'New adapter'} -> ${device.sourceNetwork}`;
                       icon = <NetworkIcon />;
                     }
                   }
                   if (device.deviceType === 'input') {
                     key = `input@?`;
                     text = `${device.bus} ${device.inputDevice}`;
-                    if (device.alias) text = device.alias + ': ' + text;
                     switch (device.inputDevice) {
                       case 'keyboard':
                         icon = <KeyboardIcon />;

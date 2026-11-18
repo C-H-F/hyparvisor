@@ -1,15 +1,7 @@
 import { z } from 'zod';
 import bytes from 'bytes-iec';
-import {
-  Device,
-  device,
-  pushDevicesFromXml,
-  pushDevicesToXml,
-} from './device.js';
-import { diskFromXml } from './disk.js';
-import { graphicsFromXml } from './graphics.js';
-import { interfaceFromXml } from './interface.js';
-import { inputFromXml } from './input.js';
+import { device, devicesCodec } from './device.js';
+import { asNode } from '../xml/codec.js';
 
 export const bootDevice = z.union([
   z.literal('fd'),
@@ -79,12 +71,7 @@ export function parseVmDefinition(xmlData: any): VmDefinition {
       )
     : [];
 
-  // TODO: Use parse... functions here too!
-  const devices = [] as Device[];
-  pushDevicesFromXml(devices, xmlData.devices, 'disk', diskFromXml);
-  pushDevicesFromXml(devices, xmlData.devices, 'graphics', graphicsFromXml);
-  pushDevicesFromXml(devices, xmlData.devices, 'interface', interfaceFromXml);
-  pushDevicesFromXml(devices, xmlData.devices, 'input', inputFromXml);
+  const devices = devicesCodec.read(asNode(xmlData?.devices));
 
   return {
     hyparvisorVersion: hyparvisorVersion ? hyparvisorVersion + '' : null,
@@ -150,8 +137,7 @@ export function serializeVmDefinition(def: Partial<VmDefinition>): any {
     result.features.apic = {};
   }
 
-  //TODO use seiralize... functions here!
-  if (def.devices) pushDevicesToXml(def.devices, result);
+  if (def.devices) devicesCodec.write(result.devices, def.devices);
   return result;
 }
 

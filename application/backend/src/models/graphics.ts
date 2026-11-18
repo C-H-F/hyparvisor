@@ -1,33 +1,53 @@
-import { z } from 'zod';
 import {
-  vncGraphicsDevice,
-  vncGraphicsFromXmlData,
-  vncGraphicsToXml,
-} from './vncGraphicsDevice.js';
+  attr,
+  bool,
+  child,
+  constant,
+  type Infer,
+  int,
+  object,
+  oneOf,
+  readOnly,
+  str,
+} from '../xml/codec.js';
 
-const unknownGraphicsDevice = z.object({
-  deviceType: z.literal('graphics'),
-  graphicsDevice: z.literal('unknown'),
+// The display of a VM. Hyparvisor shows VNC displays.
+// https://libvirt.org/formatdomain.html#graphical-framebuffers
+
+const graphicsFields = object({
+  deviceType: constant('graphics'),
+  // Identifies the device when saving, see device.ts. <graphics> has no
+  // alias, so the key is always its position.
+  key: readOnly(child('alias', attr('name', str))),
+  graphicsDevice: attr(
+    'type',
+    oneOf(['vnc', 'spice', 'sdl', 'rdp', 'dbus', 'egl-headless'])
+  ),
+  // -1 with autoport until the VM runs.
+  port: attr('port', int),
+  autoport: attr('autoport', bool()),
+  listenType: child('listen', attr('type', str)),
+  listenAddress: child('listen', attr('address', str)),
 });
 
-export const graphicsDevice = z.union([
-  unknownGraphicsDevice,
-  vncGraphicsDevice,
-]);
-export type GraphicsDevice = z.infer<typeof graphicsDevice>;
+export const graphicsCodec: typeof graphicsFields = {
+  ...graphicsFields,
+  read(node) {
+    const result = graphicsFields.read(node);
+    // Older XML has the address only as attribute.
+    if (result.listenAddress === undefined && typeof node['@listen'] === 'string')
+      result.listenAddress = node['@listen'];
+    return result;
+  },
+  write(node, value) {
+    graphicsFields.write(node, value);
+    // libvirt also writes the address as attribute and rejects the XML if
+    // it differs from the <listen> element.
+    if (node['@listen'] !== undefined) {
+      if (value?.listenAddress === undefined) delete node['@listen'];
+      else node['@listen'] = value.listenAddress;
+    }
+  },
+};
 
-export function graphicsFromXml(mutXmlData: unknown): GraphicsDevice {
-  if (!mutXmlData || typeof mutXmlData !== 'object')
-    throw new Error('Object expected. Got ' + JSON.stringify(mutXmlData));
-  if ('@type' in mutXmlData && mutXmlData['@type'] === 'vnc')
-    return vncGraphicsFromXmlData(mutXmlData);
-  return {
-    deviceType: 'graphics',
-    graphicsDevice: 'unknown',
-  };
-}
-
-export function graphicsToXml(graphics: Partial<GraphicsDevice>) {
-  if (graphics.graphicsDevice === 'vnc') return vncGraphicsToXml(graphics);
-  return {};
-}
+export type GraphicsDevice = Infer<typeof graphicsCodec>;

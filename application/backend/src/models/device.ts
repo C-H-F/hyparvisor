@@ -1,102 +1,89 @@
 import { z } from 'zod';
-import { diskDevice, diskToXml } from './disk.js';
-import { graphicsDevice, graphicsToXml } from './graphics.js';
-import { isEmptyObject } from '../utils.js';
-import { interfaceDevice, interfaceToXml } from './interface.js';
-import { inputDevice, inputToXml } from './input.js';
+import { nanoid } from 'nanoid';
+import { asNode, type Codec, toArray } from '../xml/codec.js';
+import type { XmlNode } from '../xml/xml.js';
+import { diskCodec } from './disk.js';
+import { graphicsCodec } from './graphics.js';
+import { inputCodec } from './input.js';
+import { interfaceCodec } from './interface.js';
 
-const unknownDevice = z.object({
-  deviceType: z.literal('unknownDevice'),
-});
+// The devices Hyparvisor manages, by element name. Other devices, like
+// controllers or video cards, are not part of the model and stay as they
+// are when saving.
+const kinds = {
+  disk: diskCodec,
+  interface: interfaceCodec,
+  graphics: graphicsCodec,
+  input: inputCodec,
+};
+type Kind = keyof typeof kinds;
+
+// libvirt keeps aliases starting with "ua-" in the persistent
+// configuration. They identify a device when saving. <graphics> has no
+// alias and is identified by its position.
+const ALIAS_PREFIX = 'ua-hyp-';
+const kindsWithAlias = new Set<Kind>(['disk', 'interface', 'input']);
 
 export const device = z.union([
-  diskDevice,
-  unknownDevice,
-  graphicsDevice,
-  interfaceDevice,
-  inputDevice,
-]); //TODO
+  diskCodec.schema,
+  interfaceCodec.schema,
+  graphicsCodec.schema,
+  inputCodec.schema,
+]);
 export type Device = z.infer<typeof device>;
 
-export function devicesFromXml<T>(
-  mutXmlData: unknown,
-  deviceFromXml: (x: unknown) => T
-): T[] {
-  const devices = [] as T[];
-  if (!mutXmlData) return devices;
-  if (typeof mutXmlData !== 'object')
-    throw new Error('Object expected. Got ' + JSON.stringify(mutXmlData));
-  if (Array.isArray(mutXmlData))
-    for (let i = 0; i < mutXmlData.length; i++) {
-      devices.push(deviceFromXml(mutXmlData[i]));
-    }
-  else devices.push(deviceFromXml(mutXmlData));
-  return devices;
+function aliasOf(node: unknown) {
+  const name = asNode(asNode(node).alias)['@name'];
+  return typeof name === 'string' ? name : undefined;
 }
 
-export function pushDevicesFromXml<T extends Device>(
-  devices: Device[],
-  mutXmlData: unknown,
-  key: string,
-  deviceFromXml: (x: unknown) => T
-) {
-  if (!mutXmlData) return;
-  if (typeof mutXmlData !== 'object')
-    throw new Error('Object expected. Got ' + JSON.stringify(mutXmlData));
-  const xmlData = mutXmlData as Record<string, unknown>;
-  devices.push(...devicesFromXml(xmlData[key], deviceFromXml));
-  if (Array.isArray(xmlData[key] as unknown)) {
-    const arr = xmlData[key] as unknown[];
-    let allEmpty = true;
-    for (let i = 0; i < arr.length; i++)
-      if (!isEmptyObject(arr[i])) {
-        allEmpty = false;
-        break;
+// The key of a device without alias: its position among the devices of
+// its kind.
+const positionKey = (kind: Kind, index: number) => `${kind}#${index}`;
+
+// The devices in <devices>. Every device gets a key: its alias, or its
+// position if it has none.
+//
+// Writing matches the devices to the existing elements by key and writes
+// onto them, so settings Hyparvisor does not know stay. Devices without
+// key are new. Elements without a device in the model are removed. Every
+// device that can have one gets an alias, so that it is found again even
+// if the order changes.
+export const devicesCodec: Codec<Device[], z.input<typeof device>[] | undefined> =
+  {
+    schema: z.array(device).default([]),
+    read(node) {
+      const result: Device[] = [];
+      for (const kind of Object.keys(kinds) as Kind[])
+        toArray(node[kind]).forEach((element, index) => {
+          const value = kinds[kind].read(asNode(element)) as Device;
+          result.push({ ...value, key: value.key ?? positionKey(kind, index) });
+        });
+      return result;
+    },
+    write(node, devices) {
+      for (const kind of Object.keys(kinds) as Kind[]) {
+        const byKey = new Map<string, unknown>();
+        toArray(node[kind]).forEach((element, index) => {
+          const alias = aliasOf(element);
+          if (alias) byKey.set(alias, element);
+          byKey.set(positionKey(kind, index), element);
+        });
+        const codec = kinds[kind] as Codec<Device>;
+        const elements = (devices ?? [])
+          .filter((x) => x.deviceType === kind)
+          .map((value) => {
+            const existing = value.key ? byKey.get(value.key) : undefined;
+            // A key used twice still gives only one element.
+            if (value.key) byKey.delete(value.key);
+            const element: XmlNode = structuredClone(asNode(existing));
+            codec.write(element, value);
+            if (kindsWithAlias.has(kind) && !aliasOf(element))
+              element.alias = { '@name': ALIAS_PREFIX + nanoid(12) };
+            return element;
+          });
+        if (elements.length > 0) node[kind] = elements;
+        else delete node[kind];
       }
-    if (allEmpty) delete xmlData[key];
-  } else if (isEmptyObject(xmlData[key])) delete xmlData[key];
-}
-function pushValueToXml(xml: unknown, key: string, value: unknown) {
-  if (!xml || typeof xml !== 'object')
-    throw new Error('Object expected. Got ' + JSON.stringify(xml));
-  let arr = [] as unknown[];
-  if (!(key in xml)) (xml as any)[key] = arr;
-  else if (Array.isArray((xml as any)[key])) arr = (xml as any)[key];
-  else {
-    arr.push((xml as any)[key]);
-    (xml as any)[key] = arr;
-  }
-  arr.push(value);
-}
-export function pushDevicesToXml(devices: Partial<Device>[], result: unknown) {
-  //TODO: Generate XML for device
-  if (!result || typeof result !== 'object')
-    throw new Error('Object expected. Got ' + JSON.stringify(result));
-  let xmlDevices = {};
-  if (
-    'devices' in result &&
-    result['devices'] &&
-    typeof result['devices'] === 'object'
-  )
-    xmlDevices = result['devices'];
-  else (result as any)['devices'] = xmlDevices;
-
-  for (const device of devices) {
-    if (device.deviceType === 'disk') {
-      const diskXml = diskToXml(device);
-      pushValueToXml(xmlDevices, 'disk', diskXml);
-    }
-    if (device.deviceType === 'graphics') {
-      const graphicsXml = graphicsToXml(device);
-      pushValueToXml(xmlDevices, 'graphics', graphicsXml);
-    }
-    if (device.deviceType === 'interface') {
-      const interfaceXml = interfaceToXml(device);
-      pushValueToXml(xmlDevices, 'interface', interfaceXml);
-    }
-    if (device.deviceType === 'input') {
-      const inputXml = inputToXml(device);
-      pushValueToXml(xmlDevices, 'input', inputXml);
-    }
-  }
-}
+    },
+  };
