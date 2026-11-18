@@ -469,14 +469,9 @@ export default function ShowVm() {
               <div
                 className="flex h-48 flex-col items-center overflow-hidden rounded-sm border-4 border-gray-800 bg-gray-800"
                 onClick={async () => {
-                  const vncDevice = definition.devices.find(
-                    (x) =>
-                      x.deviceType == 'graphics' && x.graphicsDevice == 'vnc'
-                  ) as VncGraphicsDevice | undefined;
                   const vncToken = await client.vm.getVncToken.query({
-                    port: vncDevice?.port ?? 0,
+                    name: id ?? definition.name,
                   });
-                  // const vncToken = vncDevice?.port ?? 0;
                   window.open(
                     '/novnc/vnc.html?path=websockify/' +
                       vncToken +
@@ -802,8 +797,10 @@ export default function ShowVm() {
                     device.deviceType === 'graphics' &&
                     device.graphicsDevice === 'vnc'
                   ) {
-                    key = `vnc@${(device as VncGraphicsDevice).port}`;
-                    text = `VNC @ ${(device as VncGraphicsDevice).port}`;
+                    // With autoport, the port is only known while running.
+                    const port = (device as VncGraphicsDevice).port ?? -1;
+                    key = `vnc@${port}`;
+                    text = port >= 0 ? `VNC @ ${port}` : 'VNC';
                     icon = <Monitor />;
                   }
                   if (

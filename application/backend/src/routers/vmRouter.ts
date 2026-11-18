@@ -732,15 +732,29 @@ export const vmRouter = trpc.router({
         method: 'GET',
         path: '/vm/getVncToken',
         tags: ['vm'],
-        summary: 'Generates a JWT to access VNC.',
+        summary: 'Generates a JWT to access the VNC display of a running VM.',
         protect: true,
       },
     })
-    .input(z.object({ port: z.number() }))
+    .input(z.object({ name: z.string() }))
     .output(z.string())
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      return jwt.sign({ port: input.port }, getJwtRuntimeSecret(), {
+      // The port is only known while the VM runs, with autoport it changes
+      // on every start.
+      const { stdout } = await execFileAsync('virsh', [
+        'vncdisplay',
+        '--domain',
+        input.name,
+      ]);
+      const display = /:(\d+)\s*$/.exec(stdout.trim())?.[1];
+      if (display === undefined)
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: `${input.name} has no VNC display.`,
+        });
+      const port = 5900 + +display;
+      return jwt.sign({ port }, getJwtRuntimeSecret(), {
         algorithm: allowedJwtAlgorithms[0],
         expiresIn: '60s',
       });
@@ -748,9 +762,12 @@ export const vmRouter = trpc.router({
   //#endregion getVncToken
 });
 
+// The persistent configuration, without the state of a running VM like
+// assigned ports or tap devices.
 async function getDomainXml(vm: string) {
   const { stdout: xml } = await execFileAsync('virsh', [
     'dumpxml',
+    '--inactive',
     '--domain',
     vm,
   ]);
