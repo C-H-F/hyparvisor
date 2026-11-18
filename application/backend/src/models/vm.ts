@@ -1,151 +1,172 @@
 import { z } from 'zod';
-import bytes from 'bytes-iec';
-import { device, devicesCodec } from './device.js';
-import { asNode } from '../xml/codec.js';
+import {
+  asNode,
+  attr,
+  child,
+  childText,
+  type Codec,
+  flag,
+  type Infer,
+  type InferInput,
+  int,
+  list,
+  object,
+  oneOf,
+  readOnly,
+  str,
+  text,
+  withDefault,
+} from '../xml/codec.js';
+import { buildXml, parseXml, type XmlNode } from '../xml/xml.js';
+import { devicesCodec } from './device.js';
 
-export const bootDevice = z.union([
-  z.literal('fd'),
-  z.literal('hd'),
-  z.literal('cdrom'),
-  z.literal('network'),
-]);
-export type BootDevice = z.infer<typeof bootDevice>;
+// A VM, limited to what Hyparvisor can configure. Everything else in the
+// domain XML, like the CPU model, clock or controllers, is kept when saving.
+// https://libvirt.org/formatdomain.html
 
-export const vmDefinition = z.object({
-  hyparvisorVersion: z.string().nullable(),
-  id: z.number().nullable(),
-  name: z.string(),
-  uuid: z.string(),
-  title: z.string(),
-  description: z.string(),
-  hypervisor: z.string(),
-  memory: z.number(),
-  vcpuCount: z.number(),
-  devices: device.array(),
-  osId: z.string().optional().nullable(),
-  bootDevices: bootDevice.array().optional(),
-  acpi: z.boolean().optional(),
-  apic: z.boolean().optional(),
-  osType: z
-    .union([
-      z.literal('hvm'),
-      z.literal('linux'),
-      z.literal('xenphv'),
-      z.literal('exe'),
-    ])
-    .optional()
-    .nullable(),
-  osArch: z
-    .union([z.literal('x86_64'), z.literal('i686')])
-    .optional()
-    .nullable(),
-  _raw: z.unknown(),
-});
-export type VmDefinition = z.infer<typeof vmDefinition>;
+export const bootDevices = ['fd', 'hd', 'cdrom', 'network'] as const;
+export type BootDevice = (typeof bootDevices)[number];
 
-export function parseVmDefinition(xmlData: any): VmDefinition {
-  const hyparvisorVersion =
-    xmlData?.metadata?.['hyparvisor:management']?.version ?? null;
-  const name = xmlData?.name ?? '';
-  const id = xmlData?.['@id'] == null ? null : +xmlData?.['@id'];
-  const uuid = xmlData?.uuid ?? '';
-  const osId =
-    xmlData?.metadata?.['libosinfo:libosinfo']?.['libosinfo:os']?.['@id'] ??
-    null;
-  const memoryUnit = xmlData?.memory?.['@unit'] ?? 'KiB';
-  const memorySize = xmlData?.memory?.['#text'] ?? '0';
-  const memory = bytes.parse(memorySize + memoryUnit) ?? 0;
-  const vcpuCount = +(xmlData?.vcpu?.['#text'] ?? '1');
-  const title = xmlData?.title ?? '';
-  const description = xmlData?.description ?? '';
-  const hypervisor = xmlData?.['@type'] ?? '';
+//#region memory
+// Units of libvirt in bytes.
+const memoryUnits: Record<string, number> = {
+  b: 1,
+  bytes: 1,
+  KB: 1e3,
+  k: 1024,
+  KiB: 1024,
+  MB: 1e6,
+  M: 1024 ** 2,
+  MiB: 1024 ** 2,
+  GB: 1e9,
+  G: 1024 ** 3,
+  GiB: 1024 ** 3,
+  TB: 1e12,
+  T: 1024 ** 4,
+  TiB: 1024 ** 4,
+};
 
-  const osType = xmlData?.os?.type?.['#text'];
-  const osArch = xmlData?.os?.type?.['@arch'];
-  const bootDevices: BootDevice[] = xmlData?.os?.boot
-    ? (Array.isArray(xmlData.os.boot)
-        ? xmlData.os.boot
-        : [xmlData.os.boot]
-      ).map((b: any) =>
-        vmDefinition.shape.bootDevices.unwrap().element.parse(b?.['@dev'])
-      )
-    : [];
+function readBytes(node: XmlNode, tag: string) {
+  const element = asNode(node[tag]);
+  const amount = int.parse(String(element['#text'] ?? ''));
+  const unit = memoryUnits[String(element['@unit'] ?? 'KiB')];
+  return amount === undefined || unit === undefined ? undefined : amount * unit;
+}
 
-  const devices = devicesCodec.read(asNode(xmlData?.devices));
-
-  return {
-    hyparvisorVersion: hyparvisorVersion ? hyparvisorVersion + '' : null,
-    name,
-    id,
-    uuid,
-    osId,
-    memory,
-    vcpuCount,
-    title,
-    description,
-    hypervisor,
-    devices,
-    osType: vmDefinition.shape.osType.parse(osType ?? 'hvm'),
-    osArch: vmDefinition.shape.osArch.parse(osArch ?? 'x86_64'),
-    bootDevices,
-    acpi: !!xmlData?.features?.acpi,
-    apic: !!xmlData?.features?.apic,
+function writeKiB(node: XmlNode, tag: string, bytes: number) {
+  node[tag] = {
+    ...asNode(node[tag]),
+    '#text': String(Math.ceil(bytes / 1024)),
+    '@unit': 'KiB',
   };
 }
 
-export function serializeVmDefinition(def: Partial<VmDefinition>): any {
-  const result: any = {
-    '@type': def.hypervisor || 'qemu',
-    name: def.name,
-    uuid: def.uuid,
-    memory: { '@unit': 'KiB', '#text': Math.ceil((def.memory ?? 1024) / 1024) },
-    vcpu: { '#text': def.vcpuCount || 1 },
-    title: def.title,
-    description: def.description,
-    os: {
-      type: {
-        '#text': def.osType || 'hvm',
-        '@arch': def.osArch || 'x86_64',
-      },
-      boot: (def.bootDevices ?? []).map((dev) => ({
-        '@dev': dev,
-      })),
-    },
-    metadata: {
-      'hyparvisor:management': {
-        '@xmlns:hyparvisor': 'https://hyparvisor.com/schema/v1',
-        version: '0.1',
-      },
-    },
-    devices: {},
-  };
-  if (def.id !== null) result['@id'] = def.id;
-  if (def.osId) {
-    if (!result.metadata['libosinfo:libosinfo']) {
-      result.metadata['libosinfo:libosinfo'] = {
-        '@xmlns:libosinfo': 'http://libosinfo.org/xmlns/libvirt/domain/1.0',
-        'libosinfo:os': { '@id': def.osId },
-      };
+// The memory in bytes, which libvirt requires. Hyparvisor does not use
+// ballooning, so the current memory is the same.
+const memory: Codec<number> = {
+  schema: z.number().int().positive(),
+  read: (node) => readBytes(node, 'memory') ?? 0,
+  write(node, value) {
+    if (value === undefined || value === readBytes(node, 'memory')) return;
+    writeKiB(node, 'memory', value);
+    writeKiB(node, 'currentMemory', value);
+  },
+};
+//#endregion memory
+
+//#region metadata
+const LIBOSINFO = 'libosinfo:libosinfo';
+const LIBOSINFO_NAMESPACE = 'http://libosinfo.org/xmlns/libvirt/domain/1.0';
+const osIdPath = child(`${LIBOSINFO}/libosinfo:os`, attr('id', str));
+
+// The operating system of the VM, by its libosinfo id. Used for the logo.
+const osId: Codec<string | undefined> = {
+  schema: z.string().optional(),
+  read: (node) => osIdPath.read(node),
+  write(node, value) {
+    if (value === osIdPath.read(node)) return;
+    if (value === undefined) {
+      delete node[LIBOSINFO];
+      return;
     }
-  }
-  if (def.acpi) {
-    result.features = result.features || {};
-    result.features.acpi = {};
-  }
-  if (def.apic) {
-    result.features = result.features || {};
-    result.features.apic = {};
-  }
+    osIdPath.write(node, value);
+    asNode(node[LIBOSINFO])['@xmlns:libosinfo'] = LIBOSINFO_NAMESPACE;
+  },
+};
 
-  if (def.devices) devicesCodec.write(result.devices, def.devices);
-  return result;
+const MANAGEMENT = 'hyparvisor:management';
+const MANAGEMENT_VERSION = '0.1';
+
+// Marks the VM as managed by Hyparvisor, with the version of the format.
+function writeManagement(metadata: XmlNode) {
+  metadata[MANAGEMENT] = {
+    ...asNode(metadata[MANAGEMENT]),
+    '@xmlns:hyparvisor': 'https://hyparvisor.com/schema/v1',
+    version: MANAGEMENT_VERSION,
+  };
+}
+//#endregion metadata
+
+const vmCodec = object({
+  name: withDefault(childText('name', str), ''),
+  // Empty for a VM that does not exist yet.
+  uuid: withDefault(childText('uuid', str), ''),
+  title: withDefault(childText('title', str), ''),
+  description: withDefault(childText('description', str), ''),
+  hypervisor: withDefault(attr('type', oneOf(['kvm', 'qemu'])), 'kvm'),
+  memory,
+  vcpuCount: withDefault(childText('vcpu', int), 1),
+  osId: child('metadata', osId),
+  osType: withDefault(
+    child('os/type', text(oneOf(['hvm', 'linux', 'xen', 'exe']))),
+    'hvm'
+  ),
+  osArch: withDefault(
+    child('os/type', attr('arch', oneOf(['x86_64', 'i686', 'aarch64']))),
+    'x86_64'
+  ),
+  bootDevices: child(
+    'os',
+    list('boot', withDefault(attr('dev', oneOf(bootDevices)), 'hd'))
+  ),
+  acpi: child('features', flag('acpi')),
+  apic: child('features', flag('apic')),
+  devices: child('devices', devicesCodec),
+  // The version of Hyparvisor's format, written on every save.
+  hyparvisorVersion: readOnly(
+    child(`metadata/${MANAGEMENT}`, childText('version', str))
+  ),
+});
+
+export const vmDefinition = vmCodec.schema;
+export type VmDefinition = Infer<typeof vmCodec>;
+export type VmDefinitionInput = InferInput<typeof vmCodec>;
+
+export function readVmDefinition(xml: string): VmDefinition {
+  return vmCodec.read(parseXml(xml, 'domain'));
 }
 
-export function vmDefinitionFromXml(mutXmlData: any) {
-  return parseVmDefinition(mutXmlData);
-}
-export function vmDefinitionToXml(mutDefinition: Partial<VmDefinition>) {
-  return serializeVmDefinition(mutDefinition);
+// What libvirt requires of a new VM. Defaults in the definition are not
+// written, so they have to be here.
+const NEW_VM: XmlNode = {
+  '@type': 'kvm',
+  os: { type: { '#text': 'hvm', '@arch': 'x86_64' } },
+};
+
+// Writes the definition onto the XML of the existing VM, or onto the
+// template for a new VM.
+export function writeVmDefinition(
+  definition: VmDefinition,
+  existingXml?: string
+): string {
+  const node = existingXml
+    ? parseXml(existingXml, 'domain')
+    : structuredClone(NEW_VM);
+  vmCodec.write(node, definition);
+  const metadata = asNode(node.metadata);
+  writeManagement(metadata);
+  node.metadata = metadata;
+  return buildXml('domain', node);
 }
 
 export const vmState = z.enum(['undefined', 'shut off', 'running', 'paused']);

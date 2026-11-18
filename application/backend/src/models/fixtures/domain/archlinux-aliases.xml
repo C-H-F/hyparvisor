@@ -6,6 +6,9 @@
     <libosinfo:libosinfo xmlns:libosinfo='http://libosinfo.org/xmlns/libvirt/domain/1.0'>
       <libosinfo:os id='http://archlinux.org/archlinux/rolling'/>
     </libosinfo:libosinfo>
+    <hyparvisor:management xmlns:hyparvisor='https://hyparvisor.com/schema/v1'>
+      <version>0.1</version>
+    </hyparvisor:management>
   </metadata>
   <memory unit='KiB'>4194304</memory>
   <currentMemory unit='KiB'>4194304</currentMemory>

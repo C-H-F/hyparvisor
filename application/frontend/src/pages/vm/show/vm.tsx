@@ -122,7 +122,7 @@ export default function ShowVm() {
         name: 'New VM',
         vcpuCount: 1,
         memory: 1024 * 1024 * 1024,
-        hyparvisorVersion: '0.0',
+        bootDevices: [],
         devices: [
           {
             deviceType: 'input',
@@ -150,7 +150,6 @@ export default function ShowVm() {
         ],
         description: '',
         hypervisor: 'kvm',
-        id: 0,
         title: '',
         uuid: '',
         osId: 'unknown',

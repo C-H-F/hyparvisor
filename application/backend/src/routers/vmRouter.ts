@@ -2,15 +2,15 @@ import { TRPCError } from '@trpc/server';
 import { trpc } from '../trpc.js';
 import { string, z } from 'zod';
 import { fetchUserFromSession } from '../trpcUtils.js';
-import { buildXml, parseXml } from '../xml/xml.js';
+import { parseXml } from '../xml/xml.js';
 import bytes from 'bytes-iec';
 import { withFile } from 'tmp-promise';
 import { writeFile, readFile } from 'fs/promises';
 import {
+  readVmDefinition,
   vmDefinition,
-  vmDefinitionFromXml,
-  vmDefinitionToXml,
   vmState,
+  writeVmDefinition,
 } from '../models/vm.js';
 import { hrtime } from 'node:process';
 import {
@@ -317,19 +317,7 @@ export const vmRouter = trpc.router({
     .output(vmDefinition)
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      const xml = await getDomainXml(input.name);
-      const parsedXml = parseXml(xml, 'domain');
-      const result = vmDefinitionFromXml(parsedXml);
-      try {
-        return vmDefinition.parse(result);
-      } catch (ex) {
-        console.error(
-          'vmDefinition of vm.getDefinition does not match schema!',
-          ex,
-          result
-        );
-        throw ex;
-      }
+      return readVmDefinition(await getDomainXml(input.name));
     }),
   //#endregion
   //#region setDefinition
@@ -340,21 +328,19 @@ export const vmRouter = trpc.router({
         path: '/vm/setDefinition',
         tags: ['vm'],
         summary: 'Sets the definition of the virtual machine.',
+        description:
+          'Creates a VM without uuid, otherwise changes the VM with this uuid. Only the fields of the definition are changed, the rest of the domain XML is kept. Fields left out are removed. Devices are matched by their key, devices without key are added.',
         protect: true,
       },
     })
-    .input(vmDefinition.partial())
+    .input(vmDefinition)
     .output(z.void())
     .mutation(async function ({ input: definition, ctx }) {
       await fetchUserFromSession(ctx.session);
-      const result = vmDefinitionToXml(definition);
-      const xml = buildXml('domain', result);
-      try {
-        await setDomainXml(xml);
-      } catch (ex) {
-        console.error('Error setting definition:', ex, xml, result);
-        throw ex;
-      }
+      const existingXml = definition.uuid
+        ? await getDomainXml(definition.uuid)
+        : undefined;
+      await setDomainXml(writeVmDefinition(definition, existingXml));
     }),
   //#endregion
   //#region listOperatingSystems
