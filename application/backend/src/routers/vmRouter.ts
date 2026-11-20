@@ -759,19 +759,34 @@ async function getDomainXml(vm: string) {
   ]);
   return xml;
 }
-async function setDomainXml(xml: string) {
+// What virsh reports, e.g. "error: XML error: ...", instead of the XML.
+function virshMessage(exc: unknown) {
+  const stderr = (exc as { stderr?: unknown })?.stderr;
+  if (typeof stderr === 'string' && stderr.trim()) return stderr.trim();
+  return exc instanceof Error ? exc.message : String(exc);
+}
+
+async function defineXml(command: 'define' | 'net-define', xml: string) {
   try {
     await withFile(async function ({ path }) {
       await writeFile(path, xml);
-      await execFileAsync('virsh', ['define', '--file', path]);
+      await execFileAsync('virsh', [command, '--file', path]);
     });
   } catch (exc) {
-    console.log('EXC', exc);
-    throw new Error('Failed to set domain xml: ' + xml, {
-      cause: JSON.stringify(exc),
+    // The XML goes to the log, the frontend gets the reason.
+    console.error(`virsh ${command} failed:`, virshMessage(exc), '\n' + xml);
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: virshMessage(exc),
+      cause: exc,
     });
   }
 }
+
+async function setDomainXml(xml: string) {
+  await defineXml('define', xml);
+}
+
 // The persistent configuration, without the state of an active network.
 async function getNetworkXml(network: string) {
   const { stdout: xml } = await execFileAsync('virsh', [
@@ -784,19 +799,7 @@ async function getNetworkXml(network: string) {
 }
 
 async function setNetworkXml(xml: string) {
-  try {
-    console.log('Setting networkXML', xml);
-    await withFile(async function ({ path }) {
-      await writeFile(path, xml);
-      await execFileAsync('virsh', ['net-define', '--file', path]);
-    });
-  } catch (exc) {
-    console.error('Failed to set network xml!', {
-      xml,
-      cause: JSON.stringify(exc),
-    });
-    throw new Error('Failed to set network xml: ' + xml);
-  }
+  await defineXml('net-define', xml);
 }
 
 async function readMemStat(domain: string) {

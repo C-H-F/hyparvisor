@@ -344,7 +344,19 @@ export default function ShowVm() {
                     }
                   }
 
-                  await client.vm.setDefinition.mutate(differences);
+                  try {
+                    await client.vm.setDefinition.mutate(differences);
+                  } catch (exc) {
+                    toast({
+                      variant: 'destructive',
+                      title: 'Could not save VM',
+                      description:
+                        ((exc as any)?.shape?.message ?? JSON.stringify(exc)) +
+                        '',
+                      duration: 10000,
+                    });
+                    return;
+                  }
 
                   if (!id || sourceDefinition?.name !== definition.name) {
                     window.location.href =
