@@ -171,14 +171,26 @@ describe('withDefault', () => {
     expect(node).toEqual({});
   });
 
-  test('keeps a default the XML states explicitly', () => {
+  test('leaves XML without a value without', () => {
     const device = withDefault(attr('device', str), 'disk');
-    const node = parseXml('<disk device="disk"/>', 'disk');
+    const node = {};
+    device.write(node, 'disk');
+    device.write(node, undefined);
+    expect(node).toEqual({});
+  });
+
+  test('writes the default over another value', () => {
+    const device = withDefault(attr('device', str), 'disk');
+    const node = parseXml('<disk device="cdrom"/>', 'disk');
     device.write(node, 'disk');
     expect(node).toEqual({ '@device': 'disk' });
-    device.write(node, 'cdrom');
-    device.write(node, 'disk');
-    expect(node).toEqual({});
+  });
+
+  test('keeps the attributes of a text element', () => {
+    const vcpu = withDefault(childText('vcpu', int), 1);
+    const node = parseXml('<d><vcpu placement="static">2</vcpu></d>', 'd');
+    vcpu.write(node, 1);
+    expect(node).toEqual({ vcpu: { '#text': '1', '@placement': 'static' } });
   });
 });
 

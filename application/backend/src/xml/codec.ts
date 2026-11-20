@@ -227,9 +227,12 @@ export function list<T, I>(
   };
 }
 
-// A value that is used when the XML has none. Writing the default removes
-// another value from the XML, e.g. an empty title removes <title>. If the
-// XML states the default explicitly, it stays.
+// A value that is used when the XML has none. Writing the default to XML
+// without a value leaves it without. Writing it over another value writes
+// it explicitly: our default need not be the one of libvirt, and removing
+// the text of an element like <vcpu placement="static">2</vcpu> would
+// leave an invalid element. An empty text, like an empty title, still
+// removes its element.
 export function withDefault<T>(
   codec: Codec<T | undefined>,
   fallback: T
@@ -240,9 +243,9 @@ export function withDefault<T>(
       .default(fallback as any) as any,
     read: (node) => codec.read(node) ?? fallback,
     write(node, value) {
-      if (value === undefined || value === fallback) {
-        if (codec.read(node) !== fallback) codec.write(node, undefined);
-      } else codec.write(node, value);
+      const target = value ?? fallback;
+      if (target === fallback && codec.read(node) === undefined) return;
+      codec.write(node, target);
     },
   };
 }

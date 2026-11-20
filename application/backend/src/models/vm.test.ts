@@ -90,6 +90,14 @@ describe('writing', () => {
     expect(asNode(node.devices).controller).toHaveLength(3);
   });
 
+  test('reducing the vCPUs to 1 writes 1', () => {
+    const xml = fixture('archlinux.xml');
+    const definition = roundTrip(xml);
+    definition.vcpuCount = 1;
+    const node = parseXml(writeVmDefinition(definition, xml), 'domain');
+    expect(node.vcpu).toEqual({ '#text': '1', '@placement': 'static' });
+  });
+
   test('changing the OS keeps the namespace', () => {
     const xml = fixture('archlinux.xml');
     const definition = roundTrip(xml);
