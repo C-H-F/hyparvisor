@@ -42,3 +42,4 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh moun
 # refuses drives the system uses.
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/drives.sh mount *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/drives.sh unmount *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/drives.sh format *

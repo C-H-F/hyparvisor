@@ -47,6 +47,7 @@ optdepends=(
   "base-devel: Required for automatic installation of features."
   "hyparvisor-feature-openvswitch: Virtual switch management"
   "hyparvisor-feature-curl: Download files from URL in file browser"
+  "hyparvisor-feature-filesystems: Format drives with FAT32, exFAT, NTFS, XFS and F2FS"
   "hyparvisor-feature-libvirt: Virtual machine management"
   "hyparvisor-feature-qemu-base: Core vm functionality"
 )

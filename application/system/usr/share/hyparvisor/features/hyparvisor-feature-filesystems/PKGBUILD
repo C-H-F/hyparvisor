@@ -1,0 +1,16 @@
+pkgname=hyparvisor-feature-filesystems
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Allows hyparvisor to format drives with FAT32, exFAT, NTFS, XFS and F2FS."
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+options=('!strip' '!debug')
+depends=(
+  "hyparvisor"
+  "dosfstools"
+  "exfatprogs"
+  "ntfs-3g"
+  "xfsprogs"
+  "f2fs-tools"
+)
