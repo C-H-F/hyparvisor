@@ -20,8 +20,8 @@ import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
 // files/...      The files below their full path, e.g.
 //                files/var/lib/hyparvisor/storage/disks/web.qcow2
 
-const STATE_SCRIPT = '/usr/lib/hyparvisor/scripts/vm-state.sh';
-const TPM_STATE = '/var/lib/libvirt/swtpm';
+export const STATE_SCRIPT = '/usr/lib/hyparvisor/scripts/vm-state.sh';
+export const TPM_STATE = '/var/lib/libvirt/swtpm';
 
 export const backupFile = z.object({
   path: z.string(),
@@ -60,7 +60,7 @@ export async function vmState(name: string) {
   return stdout.trim();
 }
 
-async function inactiveXml(name: string) {
+export async function inactiveXml(name: string) {
   const { stdout } = await execFileAsync('virsh', [
     'dumpxml',
     '--inactive',
@@ -72,7 +72,7 @@ async function inactiveXml(name: string) {
 
 const asArray = (value: unknown) =>
   value == null ? [] : Array.isArray(value) ? value : [value];
-const textOf = (value: unknown) =>
+export const textOf = (value: unknown) =>
   typeof value === 'string'
     ? value
     : typeof (value as XmlNode)?.['#text'] === 'string'
@@ -214,22 +214,31 @@ export async function getBackupInfo(name: string): Promise<BackupInfo> {
   return { name, uuid: definition.uuid, state, files, skipped };
 }
 
+// manifest.json, read again when restoring.
+export const backupManifest = z.object({
+  format: z.literal('hyparvisor-vm-backup'),
+  version: z.literal(1),
+  created: z.string(),
+  name: z.string(),
+  uuid: z.string(),
+  // Each file is in the archive at "files" + path.
+  files: z.array(backupFile.pick({ path: true, size: true, kind: true })),
+  // Disks that are not in the backup, e.g. physical drives.
+  skipped: z.array(skippedDisk),
+});
+export type BackupManifest = z.infer<typeof backupManifest>;
+
 function manifest(info: BackupInfo, files: BackupFile[], created: Date) {
-  return JSON.stringify(
-    {
-      format: 'hyparvisor-vm-backup',
-      version: 1,
-      created: created.toISOString(),
-      name: info.name,
-      uuid: info.uuid,
-      // Each file is in the archive at "files" + path.
-      files: files.map(({ path, size, kind }) => ({ path, size, kind })),
-      // Disks that are not in the backup, e.g. physical drives.
-      skipped: info.skipped,
-    },
-    null,
-    2
-  );
+  const result: BackupManifest = {
+    format: 'hyparvisor-vm-backup',
+    version: 1,
+    created: created.toISOString(),
+    name: info.name,
+    uuid: info.uuid,
+    files: files.map(({ path, size, kind }) => ({ path, size, kind })),
+    skipped: info.skipped,
+  };
+  return JSON.stringify(result, null, 2);
 }
 
 const textEntry = (name: string, text: string, modified: Date): ZipEntry => {

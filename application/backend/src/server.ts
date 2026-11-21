@@ -19,6 +19,7 @@ import {
 } from './common.js';
 import jwt from 'jsonwebtoken';
 import { handleBackupDownload } from './system/vmBackup.js';
+import { handleRestoreUpload } from './system/vmRestore.js';
 
 export type AppRouter = typeof appRouter;
 
@@ -56,6 +57,8 @@ app.use(
 );
 // A plain link, so that the browser saves large backups itself.
 app.get(location + '/vm/backup/:token', handleBackupDownload);
+// The upload of a backup, unpacked while it is received.
+app.post(location + '/vm/restore/:id', handleRestoreUpload);
 app.use(location, swaggerUi.serve);
 app.get(location, swaggerUi.setup(openApiDocument));
 
@@ -66,6 +69,8 @@ app.use(function (_req, res, _next) {
 });
 
 const server = app.listen(port);
+// Uploads and downloads of backups can take hours.
+server.requestTimeout = 0;
 
 const websockifyWrapper = createWebsockifyWrapper({
   rootPath: '/websockify/',

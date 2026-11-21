@@ -31,6 +31,13 @@ import {
 import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
 import jwt from 'jsonwebtoken';
 import { backupInfo, backupToken, getBackupInfo } from '../system/vmBackup.js';
+import {
+  checkRestore,
+  getRestoreStatus,
+  prepareRestore,
+  restorePlan,
+  restoreStatus,
+} from '../system/vmRestore.js';
 
 const vmInformation = z.object({
   id: z.number(),
@@ -793,7 +800,82 @@ export const vmRouter = trpc.router({
       );
     }),
   //#endregion getBackupUrl
+  //#region checkRestore
+  checkRestore: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/vm/checkRestore',
+        tags: ['vm'],
+        summary:
+          'Says what restoring a backup would do, from its manifest.json and domain.xml.',
+        protect: true,
+      },
+    })
+    .input(z.object({ manifest: z.string(), xml: z.string() }))
+    .output(restorePlan)
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await badRequestOnError(() =>
+        checkRestore(input.manifest, input.xml)
+      );
+    }),
+  //#endregion checkRestore
+  //#region prepareRestore
+  prepareRestore: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/vm/prepareRestore',
+        tags: ['vm'],
+        summary:
+          'Checks a restore again and returns the URL to upload the ZIP file to, with POST.',
+        protect: true,
+      },
+    })
+    .input(z.object({ manifest: z.string(), xml: z.string() }))
+    .output(z.object({ id: z.string(), url: z.string() }))
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      const id = await badRequestOnError(() =>
+        prepareRestore(input.manifest, input.xml)
+      );
+      return { id, url: '/api/vm/restore/' + encodeURIComponent(id) };
+    }),
+  //#endregion prepareRestore
+  //#region getRestoreStatus
+  getRestoreStatus: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getRestoreStatus',
+        tags: ['vm'],
+        summary: 'Whether the upload of a restore has finished or failed.',
+        protect: true,
+      },
+    })
+    .input(z.object({ id: z.string() }))
+    .output(restoreStatus.nullable())
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getRestoreStatus(input.id);
+    }),
+  //#endregion getRestoreStatus
 });
+
+// The message of a failed check reaches the frontend.
+async function badRequestOnError<T>(action: () => Promise<T>) {
+  try {
+    return await action();
+  } catch (exc) {
+    if (exc instanceof TRPCError) throw exc;
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: exc instanceof Error ? exc.message : String(exc),
+      cause: exc,
+    });
+  }
+}
 
 // The persistent configuration, without the state of a running VM like
 // assigned ports or tap devices.
