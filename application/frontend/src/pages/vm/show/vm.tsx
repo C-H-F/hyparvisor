@@ -66,8 +66,10 @@ type OperatingSystem = Awaited<
 
 type ExtendedVmInfo = VmInfo & { virtual: boolean };
 
-async function getDefaultPath() {
-  return '/root';
+// The folder of the Hyparvisor storage for this kind of file.
+async function getDefaultPath(folder: 'disks' | 'iso') {
+  const { path } = await client.system.getStorageInfo.query();
+  return `${path}/${folder}`;
 }
 
 export default function ShowVm() {
@@ -684,7 +686,7 @@ export default function ShowVm() {
                           <DropdownMenuItem
                             onClick={async () => {
                               const file = await selectFile({
-                                path: await getDefaultPath(),
+                                path: await getDefaultPath('disks'),
                                 filters: {
                                   '\\.(qcow2|raw)$':
                                     'Disk Images (*.qcow2, *.raw)',
@@ -709,7 +711,7 @@ export default function ShowVm() {
                           <DropdownMenuItem
                             onClick={async () => {
                               const file = await selectFile({
-                                path: await getDefaultPath(),
+                                path: await getDefaultPath('iso'),
                                 filters: {
                                   '\\.iso$': 'ISO Files (*.iso)',
                                   '.*': 'All Files',
@@ -734,7 +736,7 @@ export default function ShowVm() {
                           <DropdownMenuItem
                             onClick={async () => {
                               const file = await selectFile({
-                                path: await getDefaultPath(),
+                                path: await getDefaultPath('disks'),
                                 filters: {
                                   '\\.img$': 'Floppy image (*.img)',
                                   '.*': 'All Files',

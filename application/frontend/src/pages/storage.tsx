@@ -41,8 +41,9 @@ type DownloadFnc = typeof download;
 type MkQcow2Fnc = typeof mkQcow2;
 
 export default function Storage() {
-  const [path, setPath] = useState(
-    window.location.hash.length > 1 ? window.location.hash.substring(1) : '/'
+  // A link may name the folder, otherwise the storage of Hyparvisor.
+  const [path, setPath] = useState<string | null>(
+    window.location.hash.length > 1 ? window.location.hash.substring(1) : null
   );
   const [downloadFnc, setDownloadFnc] = useState<null | DownloadFnc>(null);
   const [mkQcow2Fnc, setMkQcow2Fnc] = useState<null | MkQcow2Fnc>(null);
@@ -58,23 +59,30 @@ export default function Storage() {
   }, []);
 
   useEffect(() => {
-    window.location.hash = path;
+    if (path === null)
+      client.system.getStorageInfo
+        .query()
+        .then((x) => setPath(x.path))
+        .catch(() => setPath('/'));
+    else window.location.hash = path;
   }, [path]);
   return (
     <StandardLayout>
       <p>Storage</p>
       <StorageLocation />
-      <FileBrowser
-        defaultPath={path}
-        onNavigate={(path) => setPath(path)}
-        ls={ls}
-        rm={rm}
-        mv={mv}
-        touch={touch}
-        mkdir={(path: string) => mkdir(path)}
-        mkQcow2={mkQcow2Fnc}
-        download={downloadFnc}
-      />
+      {path !== null && (
+        <FileBrowser
+          defaultPath={path}
+          onNavigate={(path) => setPath(path)}
+          ls={ls}
+          rm={rm}
+          mv={mv}
+          touch={touch}
+          mkdir={(path: string) => mkdir(path)}
+          mkQcow2={mkQcow2Fnc}
+          download={downloadFnc}
+        />
+      )}
     </StandardLayout>
   );
   // existing code
