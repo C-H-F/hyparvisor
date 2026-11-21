@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { forwardProc2Fnc } from '../utils.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -69,14 +70,11 @@ async function runScript(command: 'retry' | 'restore' | 'mount-main') {
 // snapshot.
 export async function snapshotBeforeChange(onOutput: (chunk: string) => void) {
   const proc = Bun.spawn(['sudo', SCRIPT, 'pre-update'], {
+    stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
   });
-  const forward = async (stream: ReadableStream<Uint8Array>) => {
-    const decoder = new TextDecoder();
-    for await (const chunk of stream) onOutput(decoder.decode(chunk));
-  };
-  await Promise.all([forward(proc.stdout), forward(proc.stderr)]);
+  await forwardProc2Fnc(proc, onOutput);
   if ((await proc.exited) !== 0)
     throw new Error('Could not take a boot snapshot, nothing was changed.');
 }
