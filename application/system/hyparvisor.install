@@ -14,9 +14,7 @@ pre_remove() {
     systemctl stop hyparvisor
     systemctl disable hyparvisor
   fi
-}
 
-pre_remove() {
   # Cleanup /etc/pacman.conf. Remove hyparvisor_local repository from pacman.
   SCRIPT_PATH="/usr/lib/hyparvisor/scripts/manage-repo.sh"
   if [ -x "$SCRIPT_PATH" ]; then
