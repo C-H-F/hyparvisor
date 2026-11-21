@@ -1,6 +1,7 @@
 import { hostStatus, useHostMessages } from '@/lib/host-status';
 import { client } from '@/trpc-client';
-import { PackageOpen, Power, RotateCcw } from 'lucide-react';
+import { LifeBuoy, PackageOpen, Power, RotateCcw } from 'lucide-react';
+import { useBootState } from '@/lib/boot-state';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PowerDialog, { type PowerAction } from './power-dialog';
@@ -28,11 +29,15 @@ export default function HostPanel() {
       : status === 'ok'
         ? 'Everything is fine'
         : status === 'critical'
-          ? errors[0].title + (errors.length > 1 ? ` (+${errors.length - 1})` : '')
+          ? errors[0].title +
+            (errors.length > 1 ? ` (+${errors.length - 1})` : '')
           : messages!.length === 1
             ? messages![0].title
             : `${messages!.length} notices`;
   const updatesAvailable = messages?.some((x) => x.kind === 'updates') ?? false;
+  // From a boot snapshot, updates are paused until the main system is
+  // repaired.
+  const inSnapshot = !!useBootState()?.snapshot;
 
   return (
     <header
@@ -73,17 +78,30 @@ export default function HostPanel() {
         </div>
 
         <div className="flex justify-end gap-1.5">
-          {updatesAvailable && (
+          {inSnapshot ? (
             <Link
-              to="/system/update"
+              to="/system/recovery"
               className="hex-button"
-              data-accent="cyan"
+              data-accent="magenta"
               data-highlight="true"
-              title="Updates available"
-              aria-label="Updates available"
+              title="Repair the main system"
+              aria-label="Repair the main system"
             >
-              <PackageOpen className="relative h-4 w-4" />
+              <LifeBuoy className="relative h-4 w-4" />
             </Link>
+          ) : (
+            updatesAvailable && (
+              <Link
+                to="/system/update"
+                className="hex-button"
+                data-accent="cyan"
+                data-highlight="true"
+                title="Updates available"
+                aria-label="Updates available"
+              >
+                <PackageOpen className="relative h-4 w-4" />
+              </Link>
+            )
           )}
           <button
             type="button"

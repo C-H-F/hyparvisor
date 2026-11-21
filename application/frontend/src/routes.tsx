@@ -1,4 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom';
+import Recovery from './pages/system/recovery';
+import { MainSystemOnly } from './components/main-system-only';
 import Dashboard from './pages/dashboard';
 import Error from './pages/error';
 import Terminal from './pages/system/terminal';
@@ -20,8 +22,23 @@ export function getRouter() {
     { path: '/license', element: <License /> },
     { path: '/storage', element: <Storage /> },
     { path: '/system/terminal', element: <Terminal /> },
-    { path: '/system/update', element: <Update /> },
-    { path: '/system/features', element: <Features /> },
+    { path: '/system/recovery', element: <Recovery /> },
+    {
+      path: '/system/update',
+      element: (
+        <MainSystemOnly>
+          <Update />
+        </MainSystemOnly>
+      ),
+    },
+    {
+      path: '/system/features',
+      element: (
+        <MainSystemOnly>
+          <Features />
+        </MainSystemOnly>
+      ),
+    },
     { path: '/system/users', element: <Users /> },
     { path: '/vm', element: <Vm /> },
     { path: '/vm/show/:id', element: <ShowVm /> },

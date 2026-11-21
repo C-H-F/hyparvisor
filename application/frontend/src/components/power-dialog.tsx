@@ -13,7 +13,9 @@ import { client } from '@/trpc-client';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-export type PowerAction = 'reboot' | 'poweroff';
+// retry and restore repair the main system while running from a boot
+// snapshot, both reboot afterwards.
+export type PowerAction = 'reboot' | 'poweroff' | 'retry' | 'restore';
 
 type Phase = 'confirm' | 'sending' | 'restarting' | 'off' | 'error';
 
@@ -22,13 +24,44 @@ const RESTART_TIMEOUT = 10 * 60 * 1000;
 // Powering off has to be confirmed by typing this word.
 const POWEROFF_WORD = 'shutdown';
 
-const texts = {
-  reboot: { verb: 'Restart', title: 'Restart the host?' },
-  poweroff: { verb: 'Power off', title: 'Power off the host?' },
+const texts: Record<
+  PowerAction,
+  { verb: string; title: string; text: (name: string) => string }
+> = {
+  reboot: {
+    verb: 'Restart',
+    title: 'Restart the host?',
+    text: (name) =>
+      `${name} restarts. The web interface is unavailable until it is back.`,
+  },
+  poweroff: {
+    verb: 'Power off',
+    title: 'Power off the host?',
+    text: (name) =>
+      `${name} shuts down. It can only be started again on the machine itself or through its remote management.`,
+  },
+  retry: {
+    verb: 'Restart',
+    title: 'Try the main system again?',
+    text: (name) =>
+      `${name} restarts with the main system. If it fails to start again, the host comes back to this snapshot.`,
+  },
+  restore: {
+    verb: 'Use snapshot',
+    title: 'Use this snapshot as main system?',
+    text: (name) =>
+      `The main system is replaced by a copy of this snapshot and ${name} restarts. The broken main system is kept to look for the cause, until the next restore.`,
+  },
 };
 
-// Confirms a reboot or power off. After a reboot it waits until the host
-// answers again and reloads the page.
+async function run(action: PowerAction) {
+  if (action === 'retry' || action === 'restore')
+    await client.system.recover.mutate({ action });
+  else await client.system.power.mutate({ action });
+}
+
+// Confirms a reboot, power off or repair of the main system. After a reboot
+// it waits until the host answers again and reloads the page.
 export default function PowerDialog({
   action,
   hostname,
@@ -51,7 +84,9 @@ export default function PowerDialog({
     client.vm.list
       .query()
       .then((vms) =>
-        setRunningVms(vms.filter((x) => x.state === 'running').map((x) => x.name))
+        setRunningVms(
+          vms.filter((x) => x.state === 'running').map((x) => x.name)
+        )
       )
       .catch(() => setRunningVms([]));
   }, [action]);
@@ -78,7 +113,7 @@ export default function PowerDialog({
   }, [phase]);
 
   if (!action) return null;
-  const { verb, title } = texts[action];
+  const { verb, title, text } = texts[action];
   const name = hostname ?? 'the host';
 
   const confirm = async () => {
@@ -89,8 +124,8 @@ export default function PowerDialog({
     }
     setPhase('sending');
     try {
-      await client.system.power.mutate({ action });
-      setPhase(action === 'reboot' ? 'restarting' : 'off');
+      await run(action);
+      setPhase(action === 'poweroff' ? 'off' : 'restarting');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setPhase('error');
@@ -106,11 +141,7 @@ export default function PowerDialog({
           <>
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
-              <DialogDescription>
-                {action === 'reboot'
-                  ? `${name} restarts. The web interface is unavailable until it is back.`
-                  : `${name} shuts down. It can only be started again on the machine itself or through its remote management.`}
-              </DialogDescription>
+              <DialogDescription>{text(name)}</DialogDescription>
             </DialogHeader>
             {runningVms.length > 0 && (
               <div className="flex gap-3 rounded-md border border-yellow-500/40 bg-yellow-500/10 p-3 text-sm">

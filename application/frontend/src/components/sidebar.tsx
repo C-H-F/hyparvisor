@@ -2,6 +2,7 @@ import {
   BoxesIcon,
   Folder,
   Home,
+  LifeBuoy,
   Menu,
   Monitor,
   Network,
@@ -14,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { Button } from './shadcn/ui/button';
 import HostPanel from './host-panel';
 import { useState } from 'react';
+import { useBootState } from '@/lib/boot-state';
 //import { useVirtualMachineStore } from '../context/appContext';
 
 function menuEntryClasses(urlPattern: string, classes: string[]) {
@@ -28,6 +30,8 @@ export default function Sidebar() {
   //   (state) => state.virtualMachines
   // );
   const [pinned, setPinned] = useState(false);
+  // From a boot snapshot, only the recovery page can change the system.
+  const inSnapshot = !!useBootState()?.snapshot;
   return (
     <>
       <Button className="absolute m-5">
@@ -122,32 +126,50 @@ export default function Sidebar() {
                   </div>
                 </Link>
               </li>
-              <li>
-                <Link to="/system/update">
-                  <div
-                    className={menuEntryClasses('^/system/update$', [
-                      'p-1',
-                      'pl-7',
-                    ])}
-                  >
-                    <PackageCheck className="mr-3 inline h-4 w-4" />
-                    <span>Update</span>
-                  </div>
-                </Link>
-              </li>
-              <li>
-                <Link to="/system/features">
-                  <div
-                    className={menuEntryClasses('^/system/features$', [
-                      'p-1',
-                      'pl-7',
-                    ])}
-                  >
-                    <BoxesIcon className="mr-3 inline h-4 w-4" />
-                    <span>Features</span>
-                  </div>
-                </Link>
-              </li>
+              {inSnapshot ? (
+                <li>
+                  <Link to="/system/recovery">
+                    <div
+                      className={menuEntryClasses('^/system/recovery$', [
+                        'p-1',
+                        'pl-7',
+                      ])}
+                    >
+                      <LifeBuoy className="mr-3 inline h-4 w-4" />
+                      <span>Recovery</span>
+                    </div>
+                  </Link>
+                </li>
+              ) : (
+                <>
+                  <li>
+                    <Link to="/system/update">
+                      <div
+                        className={menuEntryClasses('^/system/update$', [
+                          'p-1',
+                          'pl-7',
+                        ])}
+                      >
+                        <PackageCheck className="mr-3 inline h-4 w-4" />
+                        <span>Update</span>
+                      </div>
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/system/features">
+                      <div
+                        className={menuEntryClasses('^/system/features$', [
+                          'p-1',
+                          'pl-7',
+                        ])}
+                      >
+                        <BoxesIcon className="mr-3 inline h-4 w-4" />
+                        <span>Features</span>
+                      </div>
+                    </Link>
+                  </li>
+                </>
+              )}
             </ul>
           </div>
         </nav>
