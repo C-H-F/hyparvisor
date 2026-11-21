@@ -1,0 +1,12 @@
+pkgname=hyparvisor-feature-filesystem-dosfstools
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Allows hyparvisor to format drives with FAT32."
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+options=('!strip' '!debug')
+depends=(
+  "hyparvisor"
+  "dosfstools"
+)

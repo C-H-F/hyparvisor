@@ -640,7 +640,9 @@ export const systemRouter = trpc.router({
         refuse(`${drive.path} is mounted. Unmount it first.`);
       const chosen = (await listFormats()).find((x) => x.id === input.format);
       if (!chosen?.available)
-        refuse(`Formatting with ${input.format} needs the feature filesystems.`);
+        refuse(
+          `Formatting with ${chosen?.name ?? input.format} needs the feature ${chosen?.feature ?? 'filesystems'}.`
+        );
       if (input.label.length > chosen!.maxLabel)
         refuse(`The name may have at most ${chosen!.maxLabel} characters for ${chosen!.name}.`);
       try {

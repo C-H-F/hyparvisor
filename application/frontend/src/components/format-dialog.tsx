@@ -138,10 +138,10 @@ export function FormatDialog({
                           {' '}
                           Needs the feature{' '}
                           <Link
-                            to="/system/features#filesystems"
+                            to={`/system/features#${x.feature ?? 'filesystems'}`}
                             className="underline"
                           >
-                            filesystems
+                            {x.feature ?? 'filesystems'}
                           </Link>
                           .
                         </>

@@ -1,0 +1,12 @@
+pkgname=hyparvisor-feature-filesystem-xfsprogs
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Allows hyparvisor to format drives with XFS."
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+options=('!strip' '!debug')
+depends=(
+  "hyparvisor"
+  "xfsprogs"
+)

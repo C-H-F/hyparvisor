@@ -242,10 +242,12 @@ async function runScript(args: string[]) {
 }
 
 // File systems drives.sh can create. ext4 and btrfs work on every
-// installation, the others need hyparvisor-feature-filesystems.
+// installation, each of the others needs its own feature, see
+// hyparvisor-feature-filesystems.
 const formats = [
   {
     id: 'ext4',
+    feature: null,
     name: 'ext4',
     tool: 'mkfs.ext4',
     maxLabel: 16,
@@ -253,6 +255,7 @@ const formats = [
   },
   {
     id: 'btrfs',
+    feature: null,
     name: 'Btrfs',
     tool: 'mkfs.btrfs',
     maxLabel: 32,
@@ -260,6 +263,7 @@ const formats = [
   },
   {
     id: 'xfs',
+    feature: 'filesystem-xfsprogs',
     name: 'XFS',
     tool: 'mkfs.xfs',
     maxLabel: 12,
@@ -267,6 +271,7 @@ const formats = [
   },
   {
     id: 'f2fs',
+    feature: 'filesystem-f2fs-tools',
     name: 'F2FS',
     tool: 'mkfs.f2fs',
     maxLabel: 32,
@@ -274,6 +279,7 @@ const formats = [
   },
   {
     id: 'exfat',
+    feature: 'filesystem-exfatprogs',
     name: 'exFAT',
     tool: 'mkfs.exfat',
     maxLabel: 15,
@@ -282,6 +288,7 @@ const formats = [
   },
   {
     id: 'fat32',
+    feature: 'filesystem-dosfstools',
     name: 'FAT32',
     tool: 'mkfs.fat',
     maxLabel: 11,
@@ -289,6 +296,7 @@ const formats = [
   },
   {
     id: 'ntfs',
+    feature: 'filesystem-ntfs-3g',
     name: 'NTFS',
     tool: 'mkfs.ntfs',
     maxLabel: 32,
@@ -313,6 +321,8 @@ export const format = z.object({
   maxLabel: z.number(),
   // Whether the tool is installed.
   available: z.boolean(),
+  // The feature that installs the tool, without hyparvisor-feature-.
+  feature: z.string().nullable(),
 });
 
 export async function listFormats() {
