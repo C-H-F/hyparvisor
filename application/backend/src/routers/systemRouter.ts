@@ -22,6 +22,15 @@ import {
 } from '../system/recovery.js';
 import { getStorageInfo, storageInfo } from '../system/storage.js';
 import {
+  drive,
+  DRIVES,
+  folderName,
+  listDrives,
+  mountedNames,
+  mountVolume,
+  unmountVolume,
+} from '../system/drives.js';
+import {
   installPackage,
   isPackageInstalled,
   removePackage,
@@ -487,6 +496,96 @@ export const systemRouter = trpc.router({
       return getStorageInfo();
     }),
   //#endregion getStorageInfo
+  //#region drives
+  listDrives: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/listDrives',
+        tags: ['system'],
+        summary:
+          'Lists the drives of the host with their file systems, and whether they are mounted into the storage or passed through to VMs.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(drive.array())
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return listDrives();
+    }),
+  mountDrive: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/system/mountDrive',
+        tags: ['system'],
+        summary:
+          'Mounts a file system into the storage, also on every boot, and returns where.',
+        protect: true,
+      },
+    })
+    .input(z.object({ uuid: z.string() }))
+    .output(z.string())
+    .mutation(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      const drives = await listDrives();
+      const drive = drives.find((x) =>
+        x.volumes.some((v) => v.uuid === input.uuid)
+      );
+      const volume = drive?.volumes.find((v) => v.uuid === input.uuid);
+      if (!drive || !volume)
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'There is no file system with this UUID.',
+        });
+      if (drive.system)
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: `${drive.path} is used by the system.`,
+        });
+      if (drive.usedBy.length > 0)
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: `${drive.path} is passed through to ${drive.usedBy.join(', ')}.`,
+        });
+      if (volume.mountedAt) return volume.mountedAt;
+      const name = folderName(volume, await mountedNames());
+      try {
+        await mountVolume(input.uuid, name);
+      } catch (exc) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: (exc as Error).message,
+        });
+      }
+      return `${DRIVES}/${name}`;
+    }),
+  unmountDrive: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/system/unmountDrive',
+        tags: ['system'],
+        summary:
+          'Unmounts a file system from the storage, it is no longer mounted on boot.',
+        protect: true,
+      },
+    })
+    .input(z.object({ uuid: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      try {
+        await unmountVolume(input.uuid);
+      } catch (exc) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: (exc as Error).message,
+        });
+      }
+    }),
+  //#endregion drives
   //#region recovery
   getBootState: trpc.procedure
     .meta({
