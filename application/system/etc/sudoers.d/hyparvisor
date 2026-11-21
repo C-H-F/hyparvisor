@@ -45,3 +45,8 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh pre-
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/drives.sh mount *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/drives.sh unmount *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/drives.sh format *
+
+# Backups of VMs: reading NVRAM and TPM state. vm-state.sh only reads files
+# below the folders libvirt keeps them in.
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/vm-state.sh list *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/vm-state.sh cat *
