@@ -18,6 +18,7 @@ import {
   pkgname,
 } from './common.js';
 import jwt from 'jsonwebtoken';
+import { handleBackupDownload } from './system/vmBackup.js';
 
 export type AppRouter = typeof appRouter;
 
@@ -53,6 +54,8 @@ app.use(
   location + '/rest',
   createOpenApiExpressMiddleware(trpcExpressOptions as any)
 );
+// A plain link, so that the browser saves large backups itself.
+app.get(location + '/vm/backup/:token', handleBackupDownload);
 app.use(location, swaggerUi.serve);
 app.get(location, swaggerUi.setup(openApiDocument));
 

@@ -30,6 +30,7 @@ import {
 } from '../models/network.js';
 import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
 import jwt from 'jsonwebtoken';
+import { backupInfo, backupToken, getBackupInfo } from '../system/vmBackup.js';
 
 const vmInformation = z.object({
   id: z.number(),
@@ -746,6 +747,52 @@ export const vmRouter = trpc.router({
       });
     }),
   //#endregion getVncToken
+  //#region getBackupInfo
+  getBackupInfo: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getBackupInfo',
+        tags: ['vm'],
+        summary: 'Lists the files a backup of the VM would contain.',
+        protect: true,
+      },
+    })
+    .input(z.object({ name: z.string() }))
+    .output(backupInfo)
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await getBackupInfo(input.name);
+    }),
+  //#endregion getBackupInfo
+  //#region getBackupUrl
+  getBackupUrl: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getBackupUrl',
+        tags: ['vm'],
+        summary:
+          'Returns a link to download a backup of a shut off VM as ZIP file, valid for a minute.',
+        protect: true,
+      },
+    })
+    .input(z.object({ name: z.string(), includeIsos: z.boolean() }))
+    .output(z.string())
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      const info = await getBackupInfo(input.name);
+      if (info.state !== 'shut off')
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: `${input.name} has to be shut off for a backup.`,
+        });
+      return (
+        '/api/vm/backup/' +
+        encodeURIComponent(backupToken(input.name, input.includeIsos))
+      );
+    }),
+  //#endregion getBackupUrl
 });
 
 // The persistent configuration, without the state of a running VM like
