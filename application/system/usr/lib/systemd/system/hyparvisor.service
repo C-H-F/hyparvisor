@@ -1,7 +1,7 @@
 [Unit]
 Description=Hyparvisor web server
-Wants=network-online.target
-After=network-online.target libvirtd.service
+Wants=network-online.target hyparvisor-storage.service
+After=network-online.target libvirtd.service hyparvisor-storage.service
 
 [Service]
 User=hyparvisor

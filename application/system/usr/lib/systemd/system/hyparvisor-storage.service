@@ -1,0 +1,13 @@
+[Unit]
+Description=Prepare the Hyparvisor storage for disk images, ISOs and backups
+# Before libvirt, so that VMs started with the host find their disks.
+After=local-fs.target
+Before=libvirtd.service hyparvisor.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/hyparvisor/scripts/storage-setup.sh
+
+# Enabled by the package through symlinks in multi-user.target.wants and
+# libvirtd.service.wants, see PKGBUILD.

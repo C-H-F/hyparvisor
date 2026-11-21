@@ -3,8 +3,24 @@ is_systemd_running() {
   [ -d /run/systemd/system ]
 }
 
+# Prepares the storage right away, not only on the next boot. The pacman
+# hooks for users and units only run after this script.
+start_storage() {
+  systemd-sysusers hyparvisor.conf
+  systemctl daemon-reload
+  systemctl start hyparvisor-storage \
+    || echo "⚠️ Warning: Could not prepare /var/lib/hyparvisor/storage, see journalctl -u hyparvisor-storage."
+}
+
+post_install() {
+  if is_systemd_running; then
+    start_storage
+  fi
+}
+
 post_upgrade() {
   if is_systemd_running; then
+      start_storage
       systemctl try-restart hyparvisor
   fi
 }
