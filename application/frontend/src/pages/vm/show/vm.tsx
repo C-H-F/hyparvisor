@@ -60,6 +60,10 @@ import {
   VmFeatureBanner,
 } from '@/components/vm-feature-banner';
 
+type Drive = Awaited<
+  ReturnType<typeof client.system.listDrives.query>
+>[number];
+
 type OperatingSystem = Awaited<
   ReturnType<typeof client.vm.listOperatingSystems.query>
 >[0];
@@ -90,6 +94,7 @@ export default function ShowVm() {
     }[]
   >([]);
   const [switches, setSwitches] = useState<{ name: string }[]>([]);
+  const [drives, setDrives] = useState<Drive[]>([]);
   const { toast } = useToast();
   const id = rawId ?? '';
   const virshAvailable = useCommandAvailable('virsh');
@@ -99,6 +104,10 @@ export default function ShowVm() {
   const canLoad = virshAvailable !== undefined && virshAvailable !== false;
   useAsyncEffect(async function () {
     if (!canLoad) return;
+    client.system.listDrives
+      .query()
+      .then(setDrives)
+      .catch(() => setDrives([]));
     const networks = await client.vm.getNetworks.query();
     setNetworkAdapters(networks.map((x) => ({ name: x.name, uuid: x.uuid })));
     {
@@ -757,6 +766,38 @@ export default function ShowVm() {
                             <SaveIcon className="mr-2 inline-block" />
                             Add Floppy Drive
                           </DropdownMenuItem>
+                          {freeDrives().map((drive) => (
+                            <DropdownMenuItem
+                              key={drive.byId}
+                              onClick={() => {
+                                // The VM writes to the drive directly, no
+                                // image in between.
+                                addDeviceToDefinition({
+                                  deviceType: 'disk',
+                                  type: 'block',
+                                  device: 'disk',
+                                  source: { type: 'block', value: drive.byId! },
+                                  driver: {
+                                    name: 'qemu',
+                                    type: 'raw',
+                                    cache: 'none',
+                                    io: 'native',
+                                  },
+                                  target: { bus: 'sata', dev: getNextHdDev() },
+                                  readonly: false,
+                                });
+                              }}
+                            >
+                              <HardDrive className="mr-2 inline-block" />
+                              Add Physical Drive {drive.model ?? drive.path} (
+                              {bytes.format(drive.size, {
+                                mode: 'binary',
+                                unitSeparator: ' ',
+                                decimalPlaces: 0,
+                              })}
+                              )
+                            </DropdownMenuItem>
+                          ))}
                         </DropdownMenuSubContent>
                       </DropdownMenuPortal>
                     </DropdownMenuSub>
@@ -843,6 +884,17 @@ export default function ShowVm() {
                   ) {
                     key = `disk@${device.source.value}`;
                     text = `${device.source.value}`;
+                    icon = <HardDrive />;
+                  }
+                  if (
+                    device.deviceType === 'disk' &&
+                    device.source?.type === 'block'
+                  ) {
+                    key = `drive@${device.source.value}`;
+                    text = `Physical drive ${device.source.value.replace(
+                      /^\/dev\/disk\/by-id\//,
+                      ''
+                    )}`;
                     icon = <HardDrive />;
                   }
                   if (
@@ -947,6 +999,25 @@ export default function ShowVm() {
       ...definition,
       devices: [...definition.devices, device],
     });
+  }
+  // Drives that can be passed through: not used by the system, nothing
+  // mounted into the storage, not used by a VM or already added here.
+  function freeDrives() {
+    const added = new Set(
+      (definition?.devices ?? []).flatMap((x) =>
+        x.deviceType === 'disk' && x.source?.type === 'block'
+          ? [x.source.value]
+          : []
+      )
+    );
+    return drives.filter(
+      (x) =>
+        x.byId &&
+        !x.system &&
+        x.usedBy.length === 0 &&
+        x.volumes.every((v) => !v.mountedAt) &&
+        !added.has(x.byId)
+    );
   }
   function getNextHdDev() {
     if (!definition) return 'hda';
