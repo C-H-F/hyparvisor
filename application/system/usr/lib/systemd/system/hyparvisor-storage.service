@@ -8,6 +8,8 @@ Before=libvirtd.service hyparvisor.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/hyparvisor/scripts/storage-setup.sh
+# The drives mounted from the storage page, below the storage.
+ExecStart=/usr/lib/hyparvisor/scripts/drives.sh mount-all
 
 # Enabled by the package through symlinks in multi-user.target.wants and
 # libvirtd.service.wants, see PKGBUILD.

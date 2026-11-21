@@ -96,6 +96,7 @@ package() {
   install -Dm700 "system/usr/lib/hyparvisor/scripts/boot-snapshot.sh" "$pkgdir/usr/lib/hyparvisor/scripts/boot-snapshot.sh"
   install -Dm755 "system/usr/lib/hyparvisor/scripts/boot-check.sh" "$pkgdir/usr/lib/hyparvisor/scripts/boot-check.sh"
   install -Dm700 "system/usr/lib/hyparvisor/scripts/storage-setup.sh" "$pkgdir/usr/lib/hyparvisor/scripts/storage-setup.sh"
+  install -Dm700 "system/usr/lib/hyparvisor/scripts/drives.sh" "$pkgdir/usr/lib/hyparvisor/scripts/drives.sh"
 
   # /usr/share/hyparvisor/html
   install -d "$pkgdir/usr/share/$pkgname/html"
