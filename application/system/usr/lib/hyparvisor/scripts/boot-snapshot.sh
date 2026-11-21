@@ -9,6 +9,12 @@
 # With systemd-boot every entry counts its boot attempts (boot assessment).
 # After TRIES failed attempts the next entry in the menu is started. Syslinux
 # does not support this, there the entries can only be selected manually.
+#
+# hyparvisor-update.service runs "pre-update" before every update. It creates
+# a snapshot only on the first update after a boot: until the next boot, the
+# system on disk has not proven that it boots, so the last snapshot stays the
+# way back. pacman itself is not changed, updates outside of Hyparvisor do not
+# create snapshots.
 set -euo pipefail
 shopt -s nullglob
 
@@ -35,7 +41,7 @@ die() {
 }
 
 usage() {
-  echo "Usage: $0 create | list | remove <id> | arm"
+  echo "Usage: $0 create | pre-update | list | remove <id> | arm"
   exit 2
 }
 
@@ -246,6 +252,43 @@ cmd_create() {
   sync
 }
 
+# Seconds since the epoch of a snapshot id, which is a local time.
+snapshot_epoch() {
+  local id="$1"
+  date -d "${id:0:8} ${id:9:2}:${id:11:2}:${id:13:2}" +%s
+}
+
+boot_epoch() {
+  awk '/^btime /{ print $2 }' /proc/stat
+}
+
+# Before an update: a snapshot of the system that booted, if there is none
+# since the boot yet.
+cmd_pre_update() {
+  local newest
+  require_root
+  if [ "$(findmnt -no FSTYPE /)" != "btrfs" ]; then
+    echo "The root file system is not btrfs, updating without snapshot."
+    return 0
+  fi
+  if [ ! -f "$LOADER_CONF" ] && [ ! -f "$SYSLINUX_CFG" ]; then
+    echo "No supported boot loader found, updating without snapshot."
+    return 0
+  fi
+  # An update would change the snapshot and replace the kernel of the main
+  # system on /boot. The main system has to be repaired first.
+  [ "$(current_subvolume)" = "$ROOT_SUBVOLUME" ] \
+    || die "Running from $(current_subvolume). Repair the main system on the Recovery page before updating."
+  newest="$(list_ids | head -n 1)"
+  if [ -n "$newest" ] && [ "$(snapshot_epoch "$newest")" -ge "$(boot_epoch)" ]; then
+    echo "Keeping snapshot $newest: the system was not restarted since, so it is still the last one that booted."
+    [ "$(detect_loader)" != "systemd-boot" ] || arm_main_entry
+    sync
+    return 0
+  fi
+  cmd_create
+}
+
 cmd_arm() {
   require_root
   if [ "$(detect_loader)" != "systemd-boot" ]; then
@@ -281,6 +324,7 @@ cmd_remove() {
 
 case "${1:-}" in
   create) cmd_create ;;
+  pre-update) cmd_pre_update ;;
   list) cmd_list ;;
   remove) cmd_remove "${2:-}" ;;
   arm) cmd_arm ;;

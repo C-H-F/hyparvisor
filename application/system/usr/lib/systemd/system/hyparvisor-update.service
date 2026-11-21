@@ -6,6 +6,9 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecCondition=/usr/bin/bash -c '! test -f /var/lib/pacman/db.lck'
+# A snapshot to boot if the update breaks the system, before anything changes.
+# Fails, and so stops the update, while running from a snapshot.
+ExecStartPre=/usr/lib/hyparvisor/scripts/boot-snapshot.sh pre-update
 ExecStartPre=/usr/bin/pacman -Sy --needed --noconfirm archlinux-keyring
 ExecStart=/usr/bin/pacman -Syu --noconfirm
 ExecStartPost=/usr/bin/paccache -r
