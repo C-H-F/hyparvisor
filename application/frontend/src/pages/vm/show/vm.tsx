@@ -55,6 +55,10 @@ import deepDiff, { applyChange } from 'deep-diff';
 import { ScreenPreview } from './screen-preview';
 import { useToast } from '@/components/shadcn/ui/use-toast';
 import { Toggle } from '@/components/shadcn/ui/toggle';
+import {
+  useCommandAvailable,
+  VmFeatureBanner,
+} from '@/components/vm-feature-banner';
 
 type OperatingSystem = Awaited<
   ReturnType<typeof client.vm.listOperatingSystems.query>
@@ -86,7 +90,13 @@ export default function ShowVm() {
   const [switches, setSwitches] = useState<{ name: string }[]>([]);
   const { toast } = useToast();
   const id = rawId ?? '';
+  const virshAvailable = useCommandAvailable('virsh');
+  const osinfoAvailable = useCommandAvailable('osinfo-query');
+  // Without virsh, the banner explains what is missing, loading would only
+  // fail.
+  const canLoad = virshAvailable !== undefined && virshAvailable !== false;
   useAsyncEffect(async function () {
+    if (!canLoad) return;
     const networks = await client.vm.getNetworks.query();
     setNetworkAdapters(networks.map((x) => ({ name: x.name, uuid: x.uuid })));
     {
@@ -98,25 +108,14 @@ export default function ShowVm() {
         }))
       );
     }
-    try {
-      const operatingSystems = await client.vm.listOperatingSystems.query();
-      setOperatingSystems(operatingSystems);
-    } catch (exc) {
-      if (
-        exc &&
-        typeof exc === 'object' &&
-        'message' in exc &&
-        typeof exc.message === 'string' &&
-        exc.message.trimEnd().endsWith('osinfo-query: command not found')
-      ) {
-        console.log('NOTE: osinfo-query is not installed on the server.');
-        return;
-      }
-      throw exc;
-    }
-  }, []);
+  }, [canLoad]);
   useAsyncEffect(async function () {
-    console.log('id', id, rawId);
+    // Without osinfo-query, a banner points to the feature package.
+    if (osinfoAvailable === undefined || osinfoAvailable === false) return;
+    setOperatingSystems(await client.vm.listOperatingSystems.query());
+  }, [osinfoAvailable]);
+  useAsyncEffect(async function () {
+    if (virshAvailable === undefined) return;
     if (!id) {
       const definition: VmDefinition = {
         name: 'New VM',
@@ -166,8 +165,9 @@ export default function ShowVm() {
       });
       return;
     }
+    if (virshAvailable === false) return;
     await refreshData();
-  }, []);
+  }, [virshAvailable]);
   const stopInterval = useInterval(
     async (state) => {
       if (state !== 'running') stopInterval();
@@ -187,6 +187,10 @@ export default function ShowVm() {
 
   return (
     <StandardLayout>
+      {virshAvailable === false && <VmFeatureBanner missing="virsh" />}
+      {virshAvailable && osinfoAvailable === false && (
+        <VmFeatureBanner missing="osinfo-query" />
+      )}
       <div className="absolute -mt-10">
         <Link to="/vm">
           <Button variant="link">Back</Button>

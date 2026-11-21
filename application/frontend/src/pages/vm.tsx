@@ -6,14 +6,11 @@ import { cn } from '@/lib/shadcn-utils';
 import { VmDefinition, VmList } from '@/models';
 import { client } from '@/trpc-client';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from '@/components/shadcn/ui/alert';
+  useCommandAvailable,
+  VmFeatureBanner,
+} from '@/components/vm-feature-banner';
 import {
-  AlertCircleIcon,
   AlertTriangleIcon,
-  PackageCheckIcon,
   Play,
   PlusIcon,
   Square,
@@ -39,13 +36,13 @@ export default function Vm() {
     Record<string, { cpuPercentage: number; memoryUsed: number }>
   >({});
   const [vmMetrics, setVmMetrics] = useState<VmMetrics>({});
-  const [virshAvailable, setVirshAvailable] = useState<boolean | null>(null);
+  const virshAvailable = useCommandAvailable('virsh');
+  // Without virsh, the banner explains what is missing, loading would only
+  // fail.
   useAsyncEffect(async () => {
-    setVirshAvailable(
-      await client.system.isCommandAvailable.query({ command: 'virsh' })
-    );
-  }, []);
-  useAsyncEffect(loadVirtualMachines, []);
+    if (virshAvailable === undefined || virshAvailable === false) return;
+    await loadVirtualMachines();
+  }, [virshAvailable]);
   const stop = useInterval(
     async (vms) => {
       if (!vms) {
@@ -86,24 +83,7 @@ export default function Vm() {
           <span>Add Virtual Machine</span>
         </Button>
       </Link>
-      {virshAvailable === false && (
-        <Alert variant="destructive" className="mb-12">
-          <AlertCircleIcon className="pr-2" />
-          <a href="/system/features#vm-full">
-            <Button className="float-right mb-8 ml-4">
-              <PackageCheckIcon className="mr-2 h-6 w-6" />
-              Set Up
-            </Button>
-          </a>
-          <AlertTitle>Virtualization not set up!</AlertTitle>
-          <AlertDescription>
-            Hyparvisor uses libvirt and QEMU to run virtual machines, but the
-            'virsh' command could not be found on the server. Press "Set Up" to
-            install the feature package for virtual machines. Alternatively you
-            can install and configure libvirt manually.
-          </AlertDescription>
-        </Alert>
-      )}
+      {virshAvailable === false && <VmFeatureBanner missing="virsh" />}
       <div
         className={cn(
           'relative overflow-auto py-2 @container'

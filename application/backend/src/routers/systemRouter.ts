@@ -730,6 +730,7 @@ export const systemRouter = trpc.router({
         'virsh',
         'curl',
         'qemu-img',
+        'osinfo-query',
         'networkctl',
         '/usr/bin/ovs-vsctl',
       ];
