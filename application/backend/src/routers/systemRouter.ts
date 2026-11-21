@@ -20,6 +20,7 @@ import {
   packageChange,
   prepareRecovery,
 } from '../system/recovery.js';
+import { getStorageInfo, storageInfo } from '../system/storage.js';
 import {
   installPackage,
   isPackageInstalled,
@@ -53,6 +54,7 @@ import {
   diskMessages,
   message,
   rebootMessages,
+  storageMessages,
   updateFailedMessages,
   updateMessages,
   vmMessages,
@@ -403,6 +405,7 @@ export const systemRouter = trpc.router({
         bootMessages,
         updateFailedMessages,
         diskMessages,
+        storageMessages,
         vmMessages,
       ]);
     }),
@@ -465,6 +468,25 @@ export const systemRouter = trpc.router({
       }, 1000);
     }),
   //#endregion power
+  //#region getStorageInfo
+  getStorageInfo: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/getStorageInfo',
+        tags: ['system'],
+        summary:
+          'Tells where disk images, ISOs and backups are stored and whether this is a btrfs subvolume of its own.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(storageInfo)
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getStorageInfo();
+    }),
+  //#endregion getStorageInfo
   //#region recovery
   getBootState: trpc.procedure
     .meta({

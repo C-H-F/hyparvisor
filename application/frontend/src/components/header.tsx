@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/shadcn/ui/button';
 import {
   ArrowRight,
+  FolderX,
   HardDrive,
   History,
   Inbox,
@@ -38,6 +39,7 @@ const messageIcons: Record<string, LucideIcon> = {
   reboot: PowerIcon,
   'boot-fallback': LifeBuoy,
   disk: HardDrive,
+  storage: FolderX,
   'vm-crashed': MonitorX,
 };
 

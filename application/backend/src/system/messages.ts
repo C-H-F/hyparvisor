@@ -9,6 +9,12 @@ import { db } from '../database/drizzle.js';
 import { domainActions } from '../database/schema.js';
 import { vmState } from '../models/vm.js';
 import { getBootState } from './recovery.js';
+import {
+  getStorageInfo,
+  STORAGE,
+  storageHasFiles,
+  storageSetupFailed,
+} from './storage.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -297,6 +303,37 @@ const severityOrder = { error: 0, warning: 1, info: 2 } as const;
 
 // Collects the messages of all sources. A failing source is skipped, so that
 // one broken check does not hide the other messages.
+// The storage could not be prepared, or it stayed a plain folder in the boot
+// snapshots because it already contained files.
+export async function storageMessages(): Promise<Message[]> {
+  if (await storageSetupFailed())
+    return [
+      {
+        id: 'storage-failed',
+        kind: 'storage',
+        severity: 'error',
+        title: 'Storage could not be prepared',
+        text: `Preparing ${STORAGE} for disk images, ISOs and backups failed. See journalctl -u hyparvisor-storage on the host.`,
+        link: '/storage',
+        time: null,
+      },
+    ];
+  const info = await getStorageInfo();
+  if (info.inSnapshots && (await storageHasFiles()))
+    return [
+      {
+        id: 'storage-in-snapshots',
+        kind: 'storage',
+        severity: 'warning',
+        title: 'Storage is part of the boot snapshots',
+        text: `${STORAGE} already contained files, so it was not turned into a subvolume of its own. Restoring a snapshot would roll back these files. Move them away and reboot to get a subvolume of its own.`,
+        link: '/storage',
+        time: null,
+      },
+    ];
+  return [];
+}
+
 export async function collectMessages(
   sources: (() => Promise<Message[]> | Message[])[]
 ) {
