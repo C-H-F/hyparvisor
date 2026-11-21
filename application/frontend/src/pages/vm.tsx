@@ -9,8 +9,10 @@ import {
   useCommandAvailable,
   VmFeatureBanner,
 } from '@/components/vm-feature-banner';
+import { RestoreDialog } from '@/components/restore-dialog';
 import {
   AlertTriangleIcon,
+  ArchiveRestore,
   Play,
   PlusIcon,
   Square,
@@ -32,6 +34,7 @@ export default function Vm() {
     {}
   );
   const [selection, setSelection] = useState<string[]>([]);
+  const [restoring, setRestoring] = useState(false);
   const [vmStats, setVmStats] = useState<
     Record<string, { cpuPercentage: number; memoryUsed: number }>
   >({});
@@ -77,12 +80,24 @@ export default function Vm() {
 
   return (
     <StandardLayout>
-      <Link to="create" className="absolute top-24">
-        <Button variant="secondary">
-          <PlusIcon className="mr-2 h-4 w-4" />
-          <span>Add Virtual Machine</span>
+      <div className="absolute top-24 flex gap-2">
+        <Link to="create">
+          <Button variant="secondary">
+            <PlusIcon className="mr-2 h-4 w-4" />
+            <span>Add Virtual Machine</span>
+          </Button>
+        </Link>
+        <Button variant="ghost" onClick={() => setRestoring(true)}>
+          <ArchiveRestore className="mr-2 h-4 w-4" />
+          <span>Restore</span>
         </Button>
-      </Link>
+      </div>
+      {restoring && (
+        <RestoreDialog
+          onClose={() => setRestoring(false)}
+          onRestored={() => loadVirtualMachines()}
+        />
+      )}
       {virshAvailable === false && <VmFeatureBanner missing="virsh" />}
       <div
         className={cn(
