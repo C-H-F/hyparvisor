@@ -33,3 +33,7 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/rm -f /etc/systemd/network/99-hyparvisor
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chown root\:root /etc/systemd/network/00-ovs-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/00-ovs-*
 
+# Recovery after booting from a snapshot, exactly these commands
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh retry
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh restore
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh mount-main

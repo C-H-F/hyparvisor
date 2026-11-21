@@ -15,6 +15,10 @@
 # system on disk has not proven that it boots, so the last snapshot stays the
 # way back. pacman itself is not changed, updates outside of Hyparvisor do not
 # create snapshots.
+#
+# While running from a snapshot, the main system can be tried again ("retry")
+# or be replaced by the running snapshot ("restore"). "mount-main" mounts the
+# main system read-only to look for the cause.
 set -euo pipefail
 shopt -s nullglob
 
@@ -29,6 +33,9 @@ KERNEL="vmlinuz-linux-lts"
 INITRAMFS="initramfs-linux-lts.img"
 ROOT_SUBVOLUME="@"
 SNAPSHOT_SUBVOLUMES="@snapshots"
+# The main system replaced by "restore", kept to look for the cause.
+BROKEN_PREFIX="@broken-"
+MAIN_MOUNT="/run/hyparvisor/main-system"
 KEEP=3
 TRIES=3
 
@@ -41,7 +48,7 @@ die() {
 }
 
 usage() {
-  echo "Usage: $0 create | pre-update | list | remove <id> | arm"
+  echo "Usage: $0 create | pre-update | list | remove <id> | arm | retry | restore | mount-main"
   exit 2
 }
 
@@ -299,6 +306,73 @@ cmd_arm() {
   sync
 }
 
+# Prints the id of the running snapshot, or fails on the main system.
+running_snapshot() {
+  local current
+  current="$(current_subvolume)"
+  [[ "$current" == "$SNAPSHOT_SUBVOLUMES/"* ]] || die "Not running from a snapshot."
+  echo "${current#"$SNAPSHOT_SUBVOLUMES"/}"
+}
+
+# Boots the main system again, e.g. if it only failed because the check
+# after the boot timed out.
+cmd_retry() {
+  require_root
+  running_snapshot > /dev/null
+  if [ "$(detect_loader)" = "systemd-boot" ]; then
+    arm_main_entry
+  else
+    echo "Syslinux starts the main system by default."
+  fi
+  sync
+}
+
+# Replaces the main system by a copy of the running snapshot. The main system
+# is kept as @broken-<time>, the snapshot itself stays unchanged.
+cmd_restore() {
+  local id broken old
+  require_root
+  require_btrfs
+  id="$(running_snapshot)"
+  [ -f "$SNAPSHOT_DIR/$id/$KERNEL" ] && [ -f "$SNAPSHOT_DIR/$id/$INITRAMFS" ] \
+    || die "The kernel of snapshot $id is missing on $BOOT_DIR."
+  ! mountpoint -q "$MAIN_MOUNT" || umount "$MAIN_MOUNT"
+  mount_top_level
+  [ -d "$top/$ROOT_SUBVOLUME" ] || die "Subvolume $ROOT_SUBVOLUME not found."
+  # Only the last broken system is kept.
+  for old in "$top/$BROKEN_PREFIX"*; do
+    btrfs -q subvolume delete --recursive "$old"
+    echo "Removed $(basename "$old")"
+  done
+  broken="$BROKEN_PREFIX$(date +%Y%m%d-%H%M%S)"
+  mv "$top/$ROOT_SUBVOLUME" "$top/$broken"
+  btrfs -q subvolume snapshot "$top/$SNAPSHOT_SUBVOLUMES/$id" "$top/$ROOT_SUBVOLUME"
+  # The kernel is on /boot, not in the subvolume. The one on /boot belongs to
+  # the broken system.
+  cp "$SNAPSHOT_DIR/$id/$KERNEL" "$BOOT_DIR/.$KERNEL.tmp"
+  cp "$SNAPSHOT_DIR/$id/$INITRAMFS" "$BOOT_DIR/.$INITRAMFS.tmp"
+  sync
+  mv "$BOOT_DIR/.$KERNEL.tmp" "$BOOT_DIR/$KERNEL"
+  mv "$BOOT_DIR/.$INITRAMFS.tmp" "$BOOT_DIR/$INITRAMFS"
+  [ "$(detect_loader)" != "systemd-boot" ] || arm_main_entry
+  sync
+  echo "Restored the main system from snapshot $id. The broken one was kept as $broken."
+}
+
+# Mounts the main system read-only and prints where.
+cmd_mount_main() {
+  local source
+  require_root
+  require_btrfs
+  running_snapshot > /dev/null
+  if ! mountpoint -q "$MAIN_MOUNT"; then
+    source="$(findmnt -no SOURCE /)"
+    mkdir -p "$MAIN_MOUNT"
+    mount -o ro,subvol="/$ROOT_SUBVOLUME" "${source%%[*}" "$MAIN_MOUNT"
+  fi
+  echo "$MAIN_MOUNT"
+}
+
 cmd_list() {
   local id marker current
   current="$(current_subvolume)"
@@ -328,5 +402,8 @@ case "${1:-}" in
   list) cmd_list ;;
   remove) cmd_remove "${2:-}" ;;
   arm) cmd_arm ;;
+  retry) cmd_retry ;;
+  restore) cmd_restore ;;
+  mount-main) cmd_mount_main ;;
   *) usage ;;
 esac
