@@ -83,7 +83,8 @@ export function FormatDialog({
       open
       onOpenChange={(open) => !open && phase !== 'formatting' && onClose()}
     >
-      <DialogContent className="max-w-lg">
+      {/* Header and buttons stay, the middle scrolls on small screens. */}
+      <DialogContent className="flex max-w-xl flex-col overflow-y-hidden">
         <DialogHeader>
           <DialogTitle>
             Format {drive.model ?? drive.path} ({size(drive.size)})
@@ -98,7 +99,7 @@ export function FormatDialog({
           <p className="text-sm text-red-500">{error}</p>
         ) : (
           <form
-            className="flex flex-col gap-4"
+            className="-mx-6 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6"
             onSubmit={(event) => {
               event.preventDefault();
               run();
@@ -110,46 +111,53 @@ export function FormatDialog({
             >
               <legend className="mb-1 text-sm font-medium">File system</legend>
               {!formats && <Loader2 className="h-4 w-4 animate-spin" />}
-              {formats?.map((x) => (
-                <label
-                  key={x.id}
-                  className={
-                    'flex gap-3 rounded-md border p-2 text-sm ' +
-                    (x.available
-                      ? 'cursor-pointer hover:bg-accent'
-                      : 'opacity-50') +
-                    (chosen === x.id ? ' border-primary' : '')
-                  }
-                >
-                  <input
-                    type="radio"
-                    name="format"
-                    className="mt-1"
-                    checked={chosen === x.id}
-                    disabled={!x.available}
-                    onChange={() => setChosen(x.id)}
-                  />
-                  <span>
-                    <span className="font-medium">{x.name}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {x.description}
-                      {!x.available && (
-                        <>
-                          {' '}
-                          Needs the feature{' '}
-                          <Link
-                            to={`/system/features#${x.feature ?? 'filesystems'}`}
-                            className="underline"
-                          >
-                            {x.feature ?? 'filesystems'}
-                          </Link>
-                          .
-                        </>
-                      )}
-                    </span>
-                  </span>
-                </label>
-              ))}
+              <div className="grid gap-1 sm:grid-cols-2">
+                {formats
+                  ?.filter((x) => x.available)
+                  .map((x) => (
+                    <label
+                      key={x.id}
+                      className={
+                        'flex cursor-pointer gap-3 rounded-md border p-2 text-sm hover:bg-accent' +
+                        (chosen === x.id ? ' border-primary' : '')
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name="format"
+                        className="mt-1"
+                        checked={chosen === x.id}
+                        onChange={() => setChosen(x.id)}
+                      />
+                      <span>
+                        <span className="font-medium">{x.name}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {x.description}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+              </div>
+              {/* One line instead of a card each, they cannot be chosen. */}
+              {formats?.some((x) => !x.available) && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  More with features:{' '}
+                  {formats
+                    .filter((x) => !x.available)
+                    .map((x, i) => (
+                      <span key={x.id}>
+                        {i > 0 && ', '}
+                        <Link
+                          to={`/system/features#${x.feature ?? 'filesystems'}`}
+                          className="underline"
+                          title={x.description}
+                        >
+                          {x.name}
+                        </Link>
+                      </span>
+                    ))}
+                </p>
+              )}
             </fieldset>
 
             <div className="flex flex-col gap-1">
