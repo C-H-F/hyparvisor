@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -12,8 +12,23 @@ export const STORAGE = '/var/lib/hyparvisor/storage';
 const FOLDERS = ['disks', 'iso', 'backups'];
 const SERVICE = 'hyparvisor-storage.service';
 
+export const space = z.object({
+  // Bytes.
+  total: z.number(),
+  // Bytes available to Hyparvisor, without the reserve for root.
+  free: z.number(),
+});
+export type Space = z.infer<typeof space>;
+
+export async function spaceOf(path: string): Promise<Space | null> {
+  const info = await statfs(path).catch(() => null);
+  if (!info) return null;
+  return { total: info.blocks * info.bsize, free: info.bavail * info.bsize };
+}
+
 export const storageInfo = z.object({
   path: z.string(),
+  space: space.nullable(),
   // The btrfs subvolume mounted at the storage, e.g. "@hyparvisor-storage",
   // or null for a plain folder.
   subvolume: z.string().nullable(),
@@ -54,6 +69,7 @@ export function storageInfoFrom(mounts: Map<string, Mount>): StorageInfo {
   if (own)
     return {
       path: STORAGE,
+      space: null,
       subvolume:
         own.fileSystem === 'btrfs' ? own.root.replace(/^\//, '') : null,
       fileSystem: own.fileSystem,
@@ -62,16 +78,18 @@ export function storageInfoFrom(mounts: Map<string, Mount>): StorageInfo {
   const root = mounts.get('/');
   return {
     path: STORAGE,
+    space: null,
     subvolume: null,
     fileSystem: root?.fileSystem ?? null,
     inSnapshots: root?.fileSystem === 'btrfs',
   };
 }
 
-export async function getStorageInfo() {
-  return storageInfoFrom(
+export async function getStorageInfo(): Promise<StorageInfo> {
+  const info = storageInfoFrom(
     parseMountinfo(await readFile('/proc/self/mountinfo', 'utf8'))
   );
+  return { ...info, space: await spaceOf(STORAGE) };
 }
 
 export async function storageSetupFailed() {

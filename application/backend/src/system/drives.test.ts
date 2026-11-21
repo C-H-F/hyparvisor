@@ -88,6 +88,7 @@ describe('drives', () => {
         label: 'Backups',
         uuid: 'bbbb-1111',
         mountedAt: '/var/lib/hyparvisor/storage/drives/Backups',
+        space: null,
       },
     ]);
   });
@@ -112,7 +113,13 @@ test('refuses a flat list of partitions', () => {
 });
 
 describe('folder names', () => {
-  const volume = { path: '', size: 0, fileSystem: 'ext4', mountedAt: null };
+  const volume = {
+    path: '',
+    size: 0,
+    fileSystem: 'ext4',
+    mountedAt: null,
+    space: null,
+  };
   test('come from the label', () => {
     expect(
       folderName({ ...volume, label: 'My Disk', uuid: 'abc' }, new Set())

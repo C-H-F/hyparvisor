@@ -5,6 +5,7 @@ import { client } from '@/trpc-client';
 import { useEffect, useState } from 'react';
 import { HardDriveIcon } from 'lucide-react';
 import { DriveList } from '@/components/drive-list';
+import { SpaceBar } from '@/components/space-bar';
 
 export async function ls(path: string) {
   const entries: FsEntry[] = await client.file.ls.query({ path });
@@ -111,17 +112,20 @@ function StorageLocation() {
   }, []);
   if (!info) return null;
   return (
-    <p className="my-3 flex items-center gap-2 text-sm text-muted-foreground">
-      <HardDriveIcon className="h-4 w-4 shrink-0" />
-      <span>
-        Disk images, ISOs and backups are stored in{' '}
-        <code className="text-foreground">{info.path}</code>
-        {info.subvolume
-          ? `, a btrfs subvolume of its own (${info.subvolume}). It is not part of the boot snapshots.`
-          : info.inSnapshots
-            ? ', a plain folder. It is part of the boot snapshots.'
-            : '.'}
-      </span>
-    </p>
+    <div className="my-3 max-w-xl">
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <HardDriveIcon className="h-4 w-4 shrink-0" />
+        <span>
+          Disk images, ISOs and backups are stored in{' '}
+          <code className="text-foreground">{info.path}</code>
+          {info.subvolume
+            ? `, a btrfs subvolume of its own (${info.subvolume}). It is not part of the boot snapshots.`
+            : info.inSnapshots
+              ? ', a plain folder. It is part of the boot snapshots.'
+              : '.'}
+        </span>
+      </p>
+      {info.space && <SpaceBar space={info.space} className="mt-2" />}
+    </div>
   );
 }

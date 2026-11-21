@@ -3,7 +3,7 @@ import { readFile, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { STORAGE } from './storage.js';
+import { space, spaceOf, STORAGE } from './storage.js';
 import { readVmDefinition } from '../models/vm.js';
 
 const execFileAsync = promisify(execFile);
@@ -24,6 +24,8 @@ export const volume = z.object({
   uuid: z.string().nullable(),
   // Where Hyparvisor mounted it, null if not.
   mountedAt: z.string().nullable(),
+  // Size and free space while mounted.
+  space: space.nullable(),
 });
 export type Volume = z.infer<typeof volume>;
 
@@ -119,6 +121,7 @@ export function drivesFrom(
               uuid: x.uuid,
               mountedAt:
                 target && x.mountpoints.includes(target) ? target : null,
+              space: null,
             };
           });
         return {
@@ -195,12 +198,16 @@ export async function listDrives(): Promise<Drive[]> {
   const names = parseDrivesConfig(
     await readFile(CONFIG, 'utf8').catch(() => '')
   );
-  return drivesFrom(
+  const drives = drivesFrom(
     JSON.parse(stdout).blockdevices,
     names,
     await readById(),
     await passedThrough()
   );
+  for (const drive of drives)
+    for (const volume of drive.volumes)
+      if (volume.mountedAt) volume.space = await spaceOf(volume.mountedAt);
+  return drives;
 }
 
 // A name for the folder of a drive: its label, or the start of its UUID.

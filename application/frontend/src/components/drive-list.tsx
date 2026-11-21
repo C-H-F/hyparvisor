@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from './shadcn/ui/button';
+import { SpaceBar } from './space-bar';
 import { useToast } from './shadcn/ui/use-toast';
 
 type Drive = Awaited<ReturnType<typeof client.system.listDrives.query>>[number];
@@ -145,12 +146,17 @@ function DriveCard({
           )}
           {drive.volumes.map((volume) => (
             <li key={volume.path} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate">
-                {volume.label ?? volume.path}
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {volume.fileSystem} · {size(volume.size)}
-                </span>
-              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate">
+                  {volume.label ?? volume.path}
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {volume.fileSystem} · {size(volume.size)}
+                  </span>
+                </p>
+                {volume.space && (
+                  <SpaceBar space={volume.space} className="mt-1 max-w-64" />
+                )}
+              </div>
               {busy === volume.uuid ? (
                 <Loader2Icon className="h-4 w-4 animate-spin" />
               ) : volume.mountedAt ? (

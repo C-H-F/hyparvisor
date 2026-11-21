@@ -10,6 +10,7 @@ describe('storage', () => {
   test('an own subvolume is not part of the snapshots', () => {
     expect(storageInfoFrom(parseMountinfo(`${root}\n${storage}\n`))).toEqual({
       path: '/var/lib/hyparvisor/storage',
+      space: null,
       subvolume: '@hyparvisor-storage',
       fileSystem: 'btrfs',
       inSnapshots: false,
@@ -27,6 +28,7 @@ describe('storage', () => {
     const ext4 = '25 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw';
     expect(storageInfoFrom(parseMountinfo(ext4))).toEqual({
       path: '/var/lib/hyparvisor/storage',
+      space: null,
       subvolume: null,
       fileSystem: 'ext4',
       inSnapshots: false,
