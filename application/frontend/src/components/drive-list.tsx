@@ -1,6 +1,7 @@
 import { client } from '@/trpc-client';
 import bytes from 'bytes-iec';
 import {
+  EraserIcon,
   FolderOpenIcon,
   HardDriveIcon,
   Loader2Icon,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Button } from './shadcn/ui/button';
 import { SpaceBar } from './space-bar';
+import { FormatDialog } from './format-dialog';
 import { useToast } from './shadcn/ui/use-toast';
 
 type Drive = Awaited<ReturnType<typeof client.system.listDrives.query>>[number];
@@ -23,6 +25,7 @@ const mountable = new Set([
   'ext4',
   'xfs',
   'btrfs',
+  'f2fs',
   'vfat',
   'exfat',
   'ntfs',
@@ -36,6 +39,7 @@ const size = (x: number) =>
 export function DriveList({ onOpen }: { onOpen: (path: string) => void }) {
   const [drives, setDrives] = useState<Drive[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [formatting, setFormatting] = useState<Drive | null>(null);
   const { toast } = useToast();
 
   const load = () =>
@@ -89,9 +93,21 @@ export function DriveList({ onOpen }: { onOpen: (path: string) => void }) {
               })
             }
             onOpen={onOpen}
+            onFormat={() => setFormatting(drive)}
           />
         ))}
       </div>
+      {formatting && (
+        <FormatDialog
+          drive={formatting}
+          onClose={() => setFormatting(null)}
+          onFormatted={async (path) => {
+            setFormatting(null);
+            await load();
+            onOpen(path);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -102,13 +118,20 @@ function DriveCard({
   onMount,
   onUnmount,
   onOpen,
+  onFormat,
 }: {
   drive: Drive;
   busy: string | null;
   onMount: (volume: Volume) => void;
   onUnmount: (volume: Volume) => void;
   onOpen: (path: string) => void;
+  onFormat: () => void;
 }) {
+  // Only drives that are completely free can be erased.
+  const formattable =
+    !drive.system &&
+    drive.usedBy.length === 0 &&
+    drive.volumes.every((x) => !x.mountedAt);
   const Icon =
     drive.removable || drive.transport === 'usb' ? UsbIcon : HardDriveIcon;
   return (
@@ -135,13 +158,22 @@ function DriveCard({
             <MonitorIcon className="h-3 w-3" /> {drive.usedBy.join(', ')}
           </span>
         )}
+        {formattable && (
+          <Button
+            size="sm"
+            variant={drive.volumes.length === 0 ? 'outline' : 'ghost'}
+            onClick={onFormat}
+          >
+            <EraserIcon className="mr-1 h-4 w-4" /> Format
+          </Button>
+        )}
       </div>
       {!drive.system && drive.usedBy.length === 0 && (
         <ul className="mt-2 flex flex-col gap-1">
           {drive.volumes.length === 0 && (
             <li className="text-xs text-muted-foreground">
-              No file system. The drive can be passed through to a VM as a
-              whole.
+              No file system. Format it to store files on it, or pass it through
+              to a VM as a whole.
             </li>
           )}
           {drive.volumes.map((volume) => (
