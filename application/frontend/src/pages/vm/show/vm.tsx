@@ -89,6 +89,8 @@ export default function ShowVm() {
   );
   const [editName, setEditName] = useState(false);
   const [backup, setBackup] = useState(false);
+  // Without /dev/kvm, a VM can only be emulated by QEMU.
+  const [kvmAvailable, setKvmAvailable] = useState<boolean | undefined>();
   const [networkAdapters, setNetworkAdapters] = useState<
     {
       name: string;
@@ -129,6 +131,8 @@ export default function ShowVm() {
   }, [osinfoAvailable]);
   useAsyncEffect(async function () {
     if (virshAvailable === undefined) return;
+    const kvm = await client.vm.isKvmAvailable.query().catch(() => undefined);
+    setKvmAvailable(kvm);
     if (!id) {
       const definition: VmDefinition = {
         name: 'New VM',
@@ -161,7 +165,7 @@ export default function ShowVm() {
           },
         ],
         description: '',
-        hypervisor: 'kvm',
+        hypervisor: kvm === false ? 'qemu' : 'kvm',
         title: '',
         uuid: '',
         osId: 'unknown',
@@ -620,6 +624,14 @@ export default function ShowVm() {
                 <span className="mr-4">Hyparvisor</span>
                 <Toggle
                   pressed={definition.hypervisor === 'kvm'}
+                  disabled={
+                    kvmAvailable === false && definition.hypervisor !== 'kvm'
+                  }
+                  title={
+                    kvmAvailable === false
+                      ? 'This host has no hardware virtualization (/dev/kvm).'
+                      : undefined
+                  }
                   onPressedChange={(val) => {
                     if (!val) return;
                     setDefinition({ ...definition, hypervisor: 'kvm' });
@@ -637,6 +649,14 @@ export default function ShowVm() {
                   QEMU
                 </Toggle>
               </div>
+              {kvmAvailable === false && (
+                <p className="text-xs text-muted-foreground">
+                  No hardware virtualization on this host: VMs run emulated by
+                  QEMU, much slower.
+                  {definition.hypervisor === 'kvm' &&
+                    ' Switch to QEMU to start this VM here.'}
+                </p>
+              )}
             </div>
             <div className="flex flex-col gap-3">
               <div className="flex">

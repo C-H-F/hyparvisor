@@ -5,7 +5,7 @@ import { fetchUserFromSession } from '../trpcUtils.js';
 import { parseXml } from '../xml/xml.js';
 import bytes from 'bytes-iec';
 import { withFile } from 'tmp-promise';
-import { writeFile, readFile } from 'fs/promises';
+import { writeFile, readFile, stat } from 'fs/promises';
 import {
   readVmDefinition,
   vmDefinition,
@@ -754,6 +754,28 @@ export const vmRouter = trpc.router({
       });
     }),
   //#endregion getVncToken
+  //#region isKvmAvailable
+  isKvmAvailable: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/isKvmAvailable',
+        tags: ['vm'],
+        summary:
+          'Whether the host has hardware virtualization (/dev/kvm). Without it, VMs can only be emulated by QEMU.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(z.boolean())
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await stat('/dev/kvm').then(
+        (x) => x.isCharacterDevice(),
+        () => false
+      );
+    }),
+  //#endregion isKvmAvailable
   //#region getBackupInfo
   getBackupInfo: trpc.procedure
     .meta({
