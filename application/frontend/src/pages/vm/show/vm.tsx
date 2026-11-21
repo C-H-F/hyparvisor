@@ -55,6 +55,7 @@ import deepDiff, { applyChange } from 'deep-diff';
 import { ScreenPreview } from './screen-preview';
 import { useToast } from '@/components/shadcn/ui/use-toast';
 import { Toggle } from '@/components/shadcn/ui/toggle';
+import { BackupDialog } from '@/components/backup-dialog';
 import {
   useCommandAvailable,
   VmFeatureBanner,
@@ -87,6 +88,7 @@ export default function ShowVm() {
     []
   );
   const [editName, setEditName] = useState(false);
+  const [backup, setBackup] = useState(false);
   const [networkAdapters, setNetworkAdapters] = useState<
     {
       name: string;
@@ -210,7 +212,12 @@ export default function ShowVm() {
         <Link to={'/vm/xml/' + id}>
           <Button variant="link">XML</Button>
         </Link>
+
+        <Button variant="link" onClick={() => setBackup(true)}>
+          Backup
+        </Button>
       </div>
+      {backup && <BackupDialog name={id} onClose={() => setBackup(false)} />}
 
       {info && definition ? (
         <>
