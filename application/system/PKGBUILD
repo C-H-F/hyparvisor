@@ -1,6 +1,6 @@
 # PKGBUILD
 pkgname=hyparvisor
-pkgver=r231.b5fc4c3
+pkgver=r381.13aedfe
 pkgrel=1
 pkgdesc="Web interface for administrating KVM and QEMU-based hypervisors using libvirt."
 arch=('x86_64')

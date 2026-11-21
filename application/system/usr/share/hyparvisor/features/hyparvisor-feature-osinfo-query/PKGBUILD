@@ -1,0 +1,12 @@
+pkgname=hyparvisor-feature-osinfo-query
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Query information in the database."
+arch=('any')
+url="https://hyparvisor.com"
+license=('AGPL3')
+options=('!strip' '!debug')
+depends=(
+  "hyparvisor"
+  "osinfo-query"
+)

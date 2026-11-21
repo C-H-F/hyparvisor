@@ -10,4 +10,5 @@ depends=(
   "hyparvisor"
   "hyparvisor-feature-libvirt"
   "hyparvisor-feature-qemu-base"
+  "hyparvisor-feature-osinfo-query"
 )
