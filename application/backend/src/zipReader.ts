@@ -13,7 +13,7 @@ export type ZipReadEntry = {
 
 // Pulls exact amounts of bytes out of a stream of chunks.
 class ByteReader {
-  private buffer = Buffer.alloc(0);
+  private buffer: Buffer = Buffer.alloc(0);
   private done = false;
   constructor(private source: AsyncIterator<Uint8Array>) {}
 
