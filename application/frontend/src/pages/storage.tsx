@@ -4,6 +4,7 @@ import { useAsyncEffect } from '@/lib/react-utils';
 import { client } from '@/trpc-client';
 import { useEffect, useState } from 'react';
 import { HardDriveIcon } from 'lucide-react';
+import { DriveList } from '@/components/drive-list';
 
 export async function ls(path: string) {
   const entries: FsEntry[] = await client.file.ls.query({ path });
@@ -47,6 +48,13 @@ export default function Storage() {
   );
   const [downloadFnc, setDownloadFnc] = useState<null | DownloadFnc>(null);
   const [mkQcow2Fnc, setMkQcow2Fnc] = useState<null | MkQcow2Fnc>(null);
+  // Remounts the browser when a drive is opened, it only reads defaultPath
+  // once.
+  const [browserKey, setBrowserKey] = useState(0);
+  const open = (target: string) => {
+    setPath(target);
+    setBrowserKey((x) => x + 1);
+  };
   useAsyncEffect(async () => {
     const curlAvailable = await client.system.isCommandAvailable.query({
       command: 'curl',
@@ -70,8 +78,10 @@ export default function Storage() {
     <StandardLayout>
       <p>Storage</p>
       <StorageLocation />
+      <DriveList onOpen={open} />
       {path !== null && (
         <FileBrowser
+          key={browserKey}
           defaultPath={path}
           onNavigate={(path) => setPath(path)}
           ls={ls}
