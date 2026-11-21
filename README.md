@@ -53,7 +53,7 @@ sudo /usr/lib/hyparvisor/scripts/boot-snapshot.sh list
 sudo /usr/lib/hyparvisor/scripts/boot-snapshot.sh remove <id>
 ```
 
-Updates from the web interface create a snapshot automatically before anything changes, but only on the first update after a boot. Until the next boot, the updated system has not shown that it boots, so the last snapshot stays the way back. Updates with `pacman` itself work as always and create no snapshot.
+Updates and feature changes from the web interface create a snapshot automatically before anything changes, but only on the first one after a boot. Until the next boot, the updated system has not shown that it boots, so the last snapshot stays the way back. Updates with `pacman` itself work as always and create no snapshot.
 
 A snapshot is writable and changes once you boot from it. While the host runs from a snapshot, updates are refused. Installations made before this feature need the snapshot markers in `syslinux.cfg`.
 

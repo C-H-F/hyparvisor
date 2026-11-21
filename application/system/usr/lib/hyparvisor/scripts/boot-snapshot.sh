@@ -10,7 +10,8 @@
 # After TRIES failed attempts the next entry in the menu is started. Syslinux
 # does not support this, there the entries can only be selected manually.
 #
-# hyparvisor-update.service runs "pre-update" before every update. It creates
+# hyparvisor-update.service runs "pre-update" before every update, Hyparvisor
+# also before installing or removing features. It creates
 # a snapshot only on the first update after a boot: until the next boot, the
 # system on disk has not proven that it boots, so the last snapshot stays the
 # way back. pacman itself is not changed, updates outside of Hyparvisor do not

@@ -37,6 +37,8 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/chmod 644 /etc/systemd/network/00-ovs-*
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh retry
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh restore
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh mount-main
+# Before installing or removing features, like hyparvisor-update.service
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh pre-update
 
 # Mounting drives into the storage. drives.sh checks the arguments and
 # refuses drives the system uses.

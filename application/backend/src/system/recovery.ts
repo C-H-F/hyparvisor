@@ -64,6 +64,23 @@ async function runScript(command: 'retry' | 'restore' | 'mount-main') {
   }
 }
 
+// Takes a boot snapshot before the system changes, like the update service
+// does: only if there is none since the boot. Fails while running from a
+// snapshot.
+export async function snapshotBeforeChange(onOutput: (chunk: string) => void) {
+  const proc = Bun.spawn(['sudo', SCRIPT, 'pre-update'], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const forward = async (stream: ReadableStream<Uint8Array>) => {
+    const decoder = new TextDecoder();
+    for await (const chunk of stream) onOutput(decoder.decode(chunk));
+  };
+  await Promise.all([forward(proc.stdout), forward(proc.stderr)]);
+  if ((await proc.exited) !== 0)
+    throw new Error('Could not take a boot snapshot, nothing was changed.');
+}
+
 // Mounts the main system read-only and returns where.
 export function mountMainSystem() {
   return runScript('mount-main');

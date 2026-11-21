@@ -19,6 +19,7 @@ import {
   mountMainSystem,
   packageChange,
   prepareRecovery,
+  snapshotBeforeChange,
 } from '../system/recovery.js';
 import { getStorageInfo, storageInfo } from '../system/storage.js';
 import {
@@ -1101,6 +1102,14 @@ export const systemRouter = trpc.router({
           const kernelModulesHookWasInstalled = await isPackageInstalled(
             'kernel-modules-hook'
           );
+
+          // A way back if the new packages break the system.
+          if (input.add.length > 0 || input.remove.length > 0) {
+            liveResponse.addChunk(`📸 Boot snapshot\n`);
+            await snapshotBeforeChange((chunk) =>
+              liveResponse.addChunk(chunk)
+            );
+          }
 
           for (const feature of input.remove) {
             liveResponse.addChunk(`\n❌️ Removing feature "${feature}."\n`);
