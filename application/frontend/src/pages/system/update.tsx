@@ -21,6 +21,7 @@ import {
   RefreshCwIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { isScrolledToBottom, scrollToBottom } from '@/lib/utils';
 
 type State = 'idle' | 'checking' | 'updating' | 'error';
 type UpdatePackages = Awaited<
@@ -187,7 +188,10 @@ export default function Update() {
       });
       if (newLogs) {
         currentLogOffset += newLogs.length;
+        // Follow the log, unless the user scrolled up to read.
+        const atBottom = isScrolledToBottom();
         setUpdateLog((prevLog) => prevLog + newLogs);
+        if (atBottom) setTimeout(() => scrollToBottom('bottom'), 0);
       }
       isUpdating = await client.system.isUpdating.query();
       if (isUpdating) await new Promise((cb) => setTimeout(cb, 1000));
