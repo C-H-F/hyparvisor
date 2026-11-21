@@ -25,7 +25,11 @@ import {
   drive,
   DRIVES,
   folderName,
+  format,
+  formatDrive,
+  formatId,
   listDrives,
+  listFormats,
   mountedNames,
   mountVolume,
   unmountVolume,
@@ -578,6 +582,83 @@ export const systemRouter = trpc.router({
       await fetchUserFromSession(ctx.session);
       try {
         await unmountVolume(input.uuid);
+      } catch (exc) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: (exc as Error).message,
+        });
+      }
+    }),
+  listFormats: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/system/listFormats',
+        tags: ['system'],
+        summary:
+          'Lists the file systems drives can be formatted with, and whether their tools are installed.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(format.array())
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return listFormats();
+    }),
+  formatDrive: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/system/formatDrive',
+        tags: ['system'],
+        summary:
+          'Erases a drive, creates one file system on it, mounts it into the storage and returns where.',
+        protect: true,
+      },
+    })
+    .input(
+      z.object({
+        path: z.string(),
+        format: formatId,
+        label: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/),
+      })
+    )
+    .output(z.string())
+    .mutation(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      const drive = (await listDrives()).find((x) => x.path === input.path);
+      if (!drive)
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'There is no such drive.' });
+      const refuse = (message: string) => {
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message });
+      };
+      if (drive.system) refuse(`${drive.path} is used by the system.`);
+      if (drive.usedBy.length > 0)
+        refuse(`${drive.path} is passed through to ${drive.usedBy.join(', ')}.`);
+      if (drive.volumes.some((x) => x.mountedAt))
+        refuse(`${drive.path} is mounted. Unmount it first.`);
+      const chosen = (await listFormats()).find((x) => x.id === input.format);
+      if (!chosen?.available)
+        refuse(`Formatting with ${input.format} needs the feature filesystems.`);
+      if (input.label.length > chosen!.maxLabel)
+        refuse(`The name may have at most ${chosen!.maxLabel} characters for ${chosen!.name}.`);
+      try {
+        const uuid = await formatDrive(input.path, input.format, input.label);
+        const name = folderName(
+          {
+            path: '',
+            size: 0,
+            fileSystem: input.format,
+            label: input.label,
+            uuid,
+            mountedAt: null,
+            space: null,
+          },
+          await mountedNames()
+        );
+        await mountVolume(uuid, name);
+        return `${DRIVES}/${name}`;
       } catch (exc) {
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',

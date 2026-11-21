@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readFile, readdir, realpath } from 'node:fs/promises';
+import { access, readFile, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -237,6 +237,119 @@ async function runScript(args: string[]) {
       typeof stderr === 'string' && stderr.trim()
         ? stderr.trim().replace(/^drives: /, '')
         : `drives.sh ${args[0]} failed.`
+    );
+  }
+}
+
+// File systems drives.sh can create. ext4 and btrfs work on every
+// installation, the others need hyparvisor-feature-filesystems.
+const formats = [
+  {
+    id: 'ext4',
+    name: 'ext4',
+    tool: 'mkfs.ext4',
+    maxLabel: 16,
+    description: 'Linux. The usual choice for a drive only this host uses.',
+  },
+  {
+    id: 'btrfs',
+    name: 'Btrfs',
+    tool: 'mkfs.btrfs',
+    maxLabel: 32,
+    description: 'Linux, with checksums and snapshots.',
+  },
+  {
+    id: 'xfs',
+    name: 'XFS',
+    tool: 'mkfs.xfs',
+    maxLabel: 12,
+    description: 'Linux, fast with large files like disk images.',
+  },
+  {
+    id: 'f2fs',
+    name: 'F2FS',
+    tool: 'mkfs.f2fs',
+    maxLabel: 32,
+    description: 'Linux, made for flash memory like SSDs and SD cards.',
+  },
+  {
+    id: 'exfat',
+    name: 'exFAT',
+    tool: 'mkfs.exfat',
+    maxLabel: 15,
+    description:
+      'Windows, macOS and Linux, files of any size. Good for USB drives.',
+  },
+  {
+    id: 'fat32',
+    name: 'FAT32',
+    tool: 'mkfs.fat',
+    maxLabel: 11,
+    description: 'Every system, but files of at most 4 GiB.',
+  },
+  {
+    id: 'ntfs',
+    name: 'NTFS',
+    tool: 'mkfs.ntfs',
+    maxLabel: 32,
+    description: 'Windows, readable by most other systems.',
+  },
+] as const;
+
+export const formatId = z.enum([
+  'ext4',
+  'btrfs',
+  'xfs',
+  'f2fs',
+  'exfat',
+  'fat32',
+  'ntfs',
+]);
+
+export const format = z.object({
+  id: formatId,
+  name: z.string(),
+  description: z.string(),
+  maxLabel: z.number(),
+  // Whether the tool is installed.
+  available: z.boolean(),
+});
+
+export async function listFormats() {
+  return Promise.all(
+    formats.map(async ({ tool, ...x }) => ({
+      ...x,
+      available: await access(`/usr/bin/${tool}`).then(
+        () => true,
+        () => false
+      ),
+    }))
+  );
+}
+
+// Erases the drive, creates one file system on it and returns its UUID.
+export async function formatDrive(
+  path: string,
+  id: z.infer<typeof formatId>,
+  label: string
+) {
+  try {
+    const { stdout } = await execFileAsync('sudo', [
+      SCRIPT,
+      'format',
+      path,
+      id,
+      label,
+    ]);
+    const uuid = stdout.trim().split('\n').pop() ?? '';
+    if (!uuid) throw new Error('The new file system has no UUID.');
+    return uuid;
+  } catch (exc) {
+    const stderr = (exc as { stderr?: unknown })?.stderr;
+    throw new Error(
+      typeof stderr === 'string' && stderr.trim()
+        ? stderr.trim().replace(/^drives: /, '')
+        : (exc as Error).message
     );
   }
 }
