@@ -160,7 +160,8 @@ export default function ShowVm() {
             graphicsDevice: 'vnc',
             port: -1,
             autoport: true,
-            listenAddress: '0.0.0.0',
+            // The server sets the VNC address of the host.
+            listenAddress: '127.0.0.1',
             listenType: 'address',
           },
         ],

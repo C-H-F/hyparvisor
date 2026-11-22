@@ -2,6 +2,13 @@ import ComboBox from '@/components/combobox';
 import { Button } from '@/components/shadcn/ui/button';
 import { Input } from '@/components/shadcn/ui/input';
 import { Label } from '@/components/shadcn/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/shadcn/ui/select';
 import { Switch } from '@/components/shadcn/ui/switch';
 import { useHostStore, useHostname } from '@/lib/host-status';
 import { cn } from '@/lib/shadcn-utils';
@@ -13,6 +20,7 @@ import { Pill } from './parts';
 type TimeSettings = Awaited<
   ReturnType<typeof client.host.getTimeSettings.query>
 >;
+type VncSettings = Awaited<ReturnType<typeof client.host.getVncSettings.query>>;
 type SessionLength = Awaited<
   ReturnType<typeof client.host.getSessionLength.query>
 >;
@@ -42,6 +50,7 @@ export function Settings() {
         <HostnameRow canEdit={administrator} />
         <TimeRow canEdit={administrator} />
         <SessionRow canEdit={administrator} />
+        <VncRow canEdit={administrator} />
       </div>
       {!administrator && (
         <p className="text-xs text-muted-foreground">
@@ -467,6 +476,124 @@ function SessionRow({ canEdit }: { canEdit: boolean }) {
         })
       }
       saveDisabled={!valid || ms === length?.length}
+    />
+  );
+}
+
+const vncLabel = (settings: VncSettings, address: string) => {
+  const choice = settings.choices.find((x) => x.address === address);
+  if (!choice) return address;
+  return address === '127.0.0.1' || address === '0.0.0.0'
+    ? choice.label
+    : `${address} (${choice.label})`;
+};
+
+// Where the VNC displays of the VMs listen. Only through Hyparvisor by
+// default; in a trusted network also on every or one adapter, for a VNC
+// client of its own.
+function VncRow({ canEdit }: { canEdit: boolean }) {
+  const [settings, setSettings] = useState<VncSettings | null>(null);
+  const [address, setAddress] = useState('');
+  const [restart, setRestart] = useState<string[]>([]);
+  const editor = useEditor();
+  const load = () =>
+    client.host.getVncSettings.query().then(setSettings, () => {});
+  useEffect(() => {
+    load();
+  }, []);
+  const differing = settings?.differing ?? [];
+
+  return (
+    <Row
+      label="VNC displays"
+      hint="Where VNC clients reach the consoles of the VMs"
+      canEdit={canEdit && settings !== null}
+      editing={editor.editing}
+      onEdit={() => {
+        setAddress(settings!.address);
+        editor.open();
+      }}
+      value={
+        settings ? (
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{vncLabel(settings, settings.address)}</span>
+              <span className="font-mono text-xs text-muted-foreground">
+                {settings.address}
+              </span>
+              {settings.address === '127.0.0.1' ? (
+                <Pill tone="ok" dot>
+                  Login required
+                </Pill>
+              ) : (
+                <Pill
+                  tone="attention"
+                  title="VNC has no password here: whoever reaches the address sees and controls the VM."
+                >
+                  No login
+                </Pill>
+              )}
+            </div>
+            {differing.length > 0 && (
+              <p className="text-xs text-yellow-800 dark:text-yellow-300">
+                {differing.length === 1
+                  ? `${differing[0].vm} listens on ${differing[0].address}.`
+                  : `${differing.length} VMs listen elsewhere: ${differing
+                      .map((x) => `${x.vm} (${x.address})`)
+                      .join(', ')}.`}{' '}
+                Saving the setting moves them.
+              </p>
+            )}
+            {restart.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Takes effect for {restart.join(', ')} at the next start.
+              </p>
+            )}
+          </div>
+        ) : (
+          <span className="text-muted-foreground">…</span>
+        )
+      }
+      editor={
+        settings && (
+          <>
+            <Select value={address} onValueChange={setAddress}>
+              <SelectTrigger id="system-vnc" className="max-w-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {settings.choices.map((x) => (
+                  <SelectItem key={x.address} value={x.address}>
+                    {vncLabel(settings, x.address)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="max-w-prose text-xs text-muted-foreground">
+              {address === '127.0.0.1'
+                ? 'The consoles open only in Hyparvisor, after logging in.'
+                : 'VNC clients can connect without a password. Use this only in a network you trust.'}{' '}
+              Saving writes the address into every VM; running VMs take it at
+              their next start.
+            </p>
+          </>
+        )
+      }
+      saving={editor.saving}
+      error={editor.error}
+      onCancel={editor.close}
+      onSave={() =>
+        editor.save(async () => {
+          const result = await client.host.setVncListen.mutate({ address });
+          setRestart(result.restart);
+          await load();
+          if (result.failed.length)
+            throw new Error(
+              result.failed.map((x) => `${x.vm}: ${x.reason}`).join('\n')
+            );
+        })
+      }
+      saveDisabled={address === settings?.address && differing.length === 0}
     />
   );
 }
