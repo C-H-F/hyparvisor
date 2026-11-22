@@ -49,8 +49,8 @@ const severityStyles: Record<Message['severity'], string> = {
   error: 'bg-red-500/15 text-red-500',
 };
 
-// Below this, the remaining session time is highlighted.
-const WARN_BEFORE = 10 * 60 * 1000;
+// Below this, a badge at the account button points to "Extend session".
+const WARN_BEFORE = 2 * 60 * 60 * 1000;
 // Opening a page extends the session, but at most this often.
 const EXTEND_INTERVAL = 60 * 1000;
 let lastExtend = 0;
@@ -167,12 +167,28 @@ export default function Header() {
 
       <HoverCard openDelay={100}>
         <HoverCardTrigger asChild>
-          <Button variant="link" aria-label="Account">
+          <Button
+            variant="link"
+            className="relative"
+            aria-label={warn ? 'Account (session ends soon)' : 'Account'}
+          >
             <Avatar>
               <AvatarFallback className="bg-yellow-500 text-black">
                 <User className="h-8 w-8" />
               </AvatarFallback>
             </Avatar>
+            {warn && (
+              <span
+                className="absolute right-1.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-black ring-2 ring-background"
+                title={
+                  info
+                    ? `Session ends ${formatRelative(info.sessionEnd, now)}`
+                    : undefined
+                }
+              >
+                <Timer className="h-3.5 w-3.5" />
+              </span>
+            )}
           </Button>
         </HoverCardTrigger>
         <HoverCardContent align="end" className="mr-5 w-80 p-0">
