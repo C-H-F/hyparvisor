@@ -26,9 +26,11 @@ function App() {
   addErrorCallback((err) => {
     console.warn('Received TRPC error: ', err.message);
   });
-  const { sessionToken } = useSession();
+  const { loggedIn } = useSession();
   const router = getRouter();
-  return <>{!sessionToken ? <Login /> : <RouterProvider router={router} />}</>;
+  // Nothing until the server has told whether there is a session.
+  if (loggedIn === null) return null;
+  return <>{!loggedIn ? <Login /> : <RouterProvider router={router} />}</>;
 }
 
 export default App;

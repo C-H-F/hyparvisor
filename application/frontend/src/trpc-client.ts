@@ -7,9 +7,20 @@ import {
 import { observable } from '@trpc/server/observable';
 //import type { AppRouter } from '@backend/server';
 import { AppRouter } from '@backend/routers/appRouter';
-let sessionToken: string | null = null;
-export function setSessionToken(token: string | null) {
-  sessionToken = token;
+// The session is an HttpOnly cookie. The header tells the server that the
+// request comes from the web interface itself; without it, the server
+// ignores the cookie, so other sites cannot use it.
+const CLIENT_HEADER = 'x-hyparvisor-client';
+
+// A session id of an older version, sent once to move it into the cookie.
+let legacyToken: string | null = null;
+export function setLegacyToken(token: string | null) {
+  legacyToken = token;
+}
+
+const unauthorizedCallbacks: (() => void)[] = [];
+export function onUnauthorized(callback: () => void) {
+  unauthorizedCallbacks.push(callback);
 }
 
 const endSessionLink: TRPCLink<AppRouter> = () => {
@@ -20,12 +31,9 @@ const endSessionLink: TRPCLink<AppRouter> = () => {
           observer.next(value);
         },
         error(err) {
-          if ((err.data?.code ?? '') == 'UNAUTHORIZED') {
-            console.log(
-              'LOGOUT REQUIRED. TODO: Clear sessionToken from appContext.'
-            );
-            //TODO: Clear sessionToken from AppContext!
-          }
+          // The session ended or was never there: show the login.
+          if ((err.data?.code ?? '') == 'UNAUTHORIZED')
+            for (const callback of unauthorizedCallbacks) callback();
           observer.error(err);
         },
         complete() {
@@ -72,8 +80,8 @@ export const client = createTRPCProxyClient<AppRouter>({
     httpBatchLink({
       url: getTrpcUrl(),
       headers: function () {
-        const result = {} as Record<string, string>;
-        if (sessionToken) result['authorization'] = sessionToken;
+        const result: Record<string, string> = { [CLIENT_HEADER]: 'web' };
+        if (legacyToken) result['authorization'] = legacyToken;
         return result;
       },
     }),

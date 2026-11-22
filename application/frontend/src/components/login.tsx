@@ -26,7 +26,7 @@ export default function Login() {
   const [newPassword2, setNewPassword2] = useState('');
   //new Password
 
-  const { setSessionToken } = useSession();
+  const { setLoggedIn } = useSession();
 
   async function changePasswordAndLogin() {
     if (password == newPassword1) {
@@ -45,14 +45,14 @@ export default function Login() {
     const passwordHash = await createPasswordHash(email, password);
     const newPasswordHash = await createPasswordHash(email, newPassword1);
     try {
-      const token = await client.user.login.mutate({
+      await client.user.login.mutate({
         email,
         password: passwordHash,
         newPassword: newPasswordHash,
         agent,
       });
       setMessage('');
-      setSessionToken(token);
+      setLoggedIn(true);
     } catch (ex) {
       setRenewalRequired(false);
     }
@@ -61,13 +61,13 @@ export default function Login() {
     const agent = navigator.userAgent;
     const passwordHash = await createPasswordHash(email, password);
     try {
-      const token = await client.user.login.mutate({
+      await client.user.login.mutate({
         email,
         password: passwordHash,
         agent,
       });
       setMessage('');
-      setSessionToken(token);
+      setLoggedIn(true);
     } catch (err) {
       const no = (err as any).shape.data.httpStatus;
       const ms = (err as any).shape.message;

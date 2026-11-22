@@ -98,7 +98,7 @@ function describeAgent(agent: string) {
 }
 
 export default function Header() {
-  const { setSessionToken } = useSession();
+  const { setLoggedIn } = useSession();
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [extending, setExtending] = useState(false);
@@ -116,7 +116,7 @@ export default function Header() {
         setInfo(await client.user.getSessionInfo.query());
         setNow(Date.now());
       } catch {
-        setSessionToken(null);
+        setLoggedIn(false);
       }
     })();
   }, [pathname]);
@@ -133,7 +133,7 @@ export default function Header() {
 
   // The server rejects the session from now on anyway.
   useEffect(() => {
-    if (remaining <= 0) setSessionToken(null);
+    if (remaining <= 0) setLoggedIn(false);
   }, [remaining <= 0]);
 
   const extend = useCallback(async () => {
@@ -152,7 +152,7 @@ export default function Header() {
     try {
       await client.user.logout.mutate();
     } catch {}
-    setSessionToken(null);
+    setLoggedIn(false);
   };
 
   const warn = remaining < WARN_BEFORE;
