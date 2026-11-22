@@ -3,9 +3,7 @@ import StandardLayout from '@/components/layout/standard-layout';
 import { useAsyncEffect } from '@/lib/react-utils';
 import { client } from '@/trpc-client';
 import { useEffect, useState } from 'react';
-import { HardDriveIcon } from 'lucide-react';
 import { DriveList } from '@/components/drive-list';
-import { SpaceBar } from '@/components/space-bar';
 
 export async function ls(path: string) {
   const entries: FsEntry[] = await client.file.ls.query({ path });
@@ -67,19 +65,22 @@ export default function Storage() {
     setMkQcow2Fnc(() => (qemuImgAvailable ? mkQcow2 : null));
   }, []);
 
+  const [storage, setStorage] = useState<StorageInfo | null>(null);
   useEffect(() => {
-    if (path === null)
-      client.system.getStorageInfo
-        .query()
-        .then((x) => setPath(x.path))
-        .catch(() => setPath('/'));
-    else window.location.hash = path;
+    client.system.getStorageInfo
+      .query()
+      .then((x) => {
+        setStorage(x);
+        setPath((current) => current ?? x.path);
+      })
+      .catch(() => setPath((current) => current ?? '/'));
+  }, []);
+  useEffect(() => {
+    if (path !== null) window.location.hash = path;
   }, [path]);
   return (
     <StandardLayout>
-      <p>Storage</p>
-      <StorageLocation />
-      <DriveList onOpen={open} />
+      <DriveList storage={storage} onOpen={open} />
       {path !== null && (
         <FileBrowser
           key={browserKey}
@@ -102,30 +103,3 @@ export default function Storage() {
 type StorageInfo = Awaited<
   ReturnType<typeof client.system.getStorageInfo.query>
 >;
-
-// Where disk images, ISOs and backups are stored, and whether that place is
-// kept out of the boot snapshots.
-function StorageLocation() {
-  const [info, setInfo] = useState<StorageInfo | null>(null);
-  useAsyncEffect(async () => {
-    setInfo(await client.system.getStorageInfo.query());
-  }, []);
-  if (!info) return null;
-  return (
-    <div className="my-3 max-w-xl">
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <HardDriveIcon className="h-4 w-4 shrink-0" />
-        <span>
-          Disk images, ISOs and backups are stored in{' '}
-          <code className="text-foreground">{info.path}</code>
-          {info.subvolume
-            ? `, a btrfs subvolume of its own (${info.subvolume}). It is not part of the boot snapshots.`
-            : info.inSnapshots
-              ? ', a plain folder. It is part of the boot snapshots.'
-              : '.'}
-        </span>
-      </p>
-      {info.space && <SpaceBar space={info.space} className="mt-2" />}
-    </div>
-  );
-}

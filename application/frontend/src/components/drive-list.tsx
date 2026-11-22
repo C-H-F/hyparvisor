@@ -1,6 +1,7 @@
 import { client } from '@/trpc-client';
 import bytes from 'bytes-iec';
 import {
+  DatabaseIcon,
   EraserIcon,
   FolderOpenIcon,
   HardDriveIcon,
@@ -16,6 +17,9 @@ import { FormatDialog } from './format-dialog';
 import { useToast } from './shadcn/ui/use-toast';
 
 type Drive = Awaited<ReturnType<typeof client.system.listDrives.query>>[number];
+type StorageInfo = Awaited<
+  ReturnType<typeof client.system.getStorageInfo.query>
+>;
 type Volume = Drive['volumes'][number];
 
 // File systems drives.sh can mount.
@@ -36,7 +40,14 @@ const size = (x: number) =>
 
 // The drives of the host. File systems can be mounted into the storage, to
 // store ISOs, disk images and backups on them.
-export function DriveList({ onOpen }: { onOpen: (path: string) => void }) {
+// The storage of Hyparvisor is shown in the drive it is on.
+export function DriveList({
+  storage,
+  onOpen,
+}: {
+  storage: StorageInfo | null;
+  onOpen: (path: string) => void;
+}) {
   const [drives, setDrives] = useState<Drive[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [formatting, setFormatting] = useState<Drive | null>(null);
@@ -68,15 +79,24 @@ export function DriveList({ onOpen }: { onOpen: (path: string) => void }) {
     }
   };
 
-  if (!drives || drives.length === 0) return null;
+  if (!drives) return null;
+  // Without a known drive, e.g. when lsblk failed, the storage stands alone.
+  const storageAlone = storage && !drives.some((x) => x.holdsStorage);
+  if (drives.length === 0 && !storageAlone) return null;
   return (
     <section className="my-4 flex flex-col gap-2">
       <h2 className="font-medium">Drives</h2>
       <div className="grid gap-3 lg:grid-cols-2">
+        {storageAlone && (
+          <ul className="rounded-md border p-3 text-sm">
+            <StorageRow storage={storage} onOpen={onOpen} />
+          </ul>
+        )}
         {drives.map((drive) => (
           <DriveCard
             key={drive.path}
             drive={drive}
+            storage={drive.holdsStorage ? storage : null}
             busy={busy}
             onMount={(volume) =>
               run(volume.uuid!, async () =>
@@ -114,6 +134,7 @@ export function DriveList({ onOpen }: { onOpen: (path: string) => void }) {
 
 function DriveCard({
   drive,
+  storage,
   busy,
   onMount,
   onUnmount,
@@ -121,6 +142,7 @@ function DriveCard({
   onFormat,
 }: {
   drive: Drive;
+  storage: StorageInfo | null;
   busy: string | null;
   onMount: (volume: Volume) => void;
   onUnmount: (volume: Volume) => void;
@@ -168,6 +190,11 @@ function DriveCard({
           </Button>
         )}
       </div>
+      {storage && (
+        <ul className="mt-2 flex flex-col gap-1">
+          <StorageRow storage={storage} onOpen={onOpen} />
+        </ul>
+      )}
       {!drive.system && drive.usedBy.length === 0 && (
         <ul className="mt-2 flex flex-col gap-1">
           {drive.volumes.length === 0 && (
@@ -226,5 +253,62 @@ function DriveCard({
         </ul>
       )}
     </div>
+  );
+}
+
+// The storage of Hyparvisor, like a volume of its drive: what it is, whether
+// boot snapshots include it, and how full it is.
+function StorageRow({
+  storage,
+  onOpen,
+}: {
+  storage: StorageInfo;
+  onOpen: (path: string) => void;
+}) {
+  const kind = storage.subvolume
+    ? `btrfs subvolume ${storage.subvolume}`
+    : storage.fileSystem
+      ? `Folder on ${storage.fileSystem}`
+      : 'Folder';
+  const snapshots = storage.subvolume
+    ? {
+        text: 'Not in boot snapshots',
+        title:
+          'A subvolume of its own, so restoring a boot snapshot keeps the files in it.',
+      }
+    : storage.inSnapshots
+      ? {
+          text: 'In boot snapshots',
+          title:
+            'A plain folder on the system, so restoring a boot snapshot rolls back the files in it.',
+        }
+      : null;
+  return (
+    <li className="flex items-center gap-2">
+      <DatabaseIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate" title="Disk images, ISOs and backups">
+          Storage
+          <span className="ml-2 text-xs text-muted-foreground">
+            {kind}
+            {snapshots && (
+              <>
+                {' · '}
+                <span title={snapshots.title}>{snapshots.text}</span>
+              </>
+            )}
+          </span>
+        </p>
+        <p className="truncate font-mono text-xs text-muted-foreground">
+          {storage.path}
+        </p>
+        {storage.space && (
+          <SpaceBar space={storage.space} className="mt-1 max-w-64" />
+        )}
+      </div>
+      <Button size="sm" variant="ghost" onClick={() => onOpen(storage.path)}>
+        <FolderOpenIcon className="mr-1 h-4 w-4" /> Open
+      </Button>
+    </li>
   );
 }
