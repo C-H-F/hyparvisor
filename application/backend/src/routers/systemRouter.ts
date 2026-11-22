@@ -169,7 +169,7 @@ const zFeature = z.object({
   installed: z.boolean(),
 });
 
-const UPDATE_SUMMARY_MAX_AGE = 30 * 60 * 1000;
+const UPDATE_SUMMARY_MAX_AGE = 15 * 60 * 1000;
 
 async function getUpdatesImpl() {
   type RepositoryName = 'core' | 'extra' | 'other';
@@ -389,9 +389,9 @@ export const systemRouter = trpc.router({
         method: 'GET',
         path: '/system/getUpdateSummary',
         tags: ['system'],
-        summary: 'Number of available updates, checked at most every 30 minutes.',
+        summary: 'Number of available updates, checked at most every 15 minutes.',
         description:
-          'Uses the result of the last update check if it is younger than 30 minutes, so that it can be called on every page load. `checkedAt` is null if the check failed.',
+          'Uses the result of the last update check if it is younger than 15 minutes, so that it can be called on every page load. `checkedAt` is null if the check failed.',
         protect: true,
       },
     })
