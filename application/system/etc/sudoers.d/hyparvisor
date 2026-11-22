@@ -29,7 +29,6 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/network.sh reload
 # Open vSwitch: ovs.sh passes on only the commands for bridges, ports and
 # interfaces.
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/ovs.sh *
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ovs-vsctl *
 
 # Recovery after booting from a snapshot, exactly these commands
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/boot-snapshot.sh retry
