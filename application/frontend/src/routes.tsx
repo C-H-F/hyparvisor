@@ -16,11 +16,13 @@ import { Users } from './pages/system/users';
 import { Password } from './pages/system/users/password';
 import EditNetwork from './pages/network/edit/network';
 import Features from './pages/system/features';
+import SystemOverview from './pages/system/overview';
 export function getRouter() {
   return createBrowserRouter([
     { path: '/', element: <Dashboard />, errorElement: <Error /> },
     { path: '/license', element: <License /> },
     { path: '/storage', element: <Storage /> },
+    { path: '/system', element: <SystemOverview /> },
     { path: '/system/terminal', element: <Terminal /> },
     { path: '/system/recovery', element: <Recovery /> },
     {
