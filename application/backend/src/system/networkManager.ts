@@ -50,7 +50,8 @@ export async function getNetworkInterfaceOvsBridge(iface: string) {
   const proc = Bun.spawn(
     [
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       'port-to-br',
       iface,
@@ -120,7 +121,8 @@ export async function createSwitch(bridgeName: string) {
     (await Bun.spawn(
       [
         'sudo',
-        '/usr/bin/ovs-vsctl',
+        '-n',
+        OVS_SCRIPT,
         `--timeout=${ovsVsctlTimeout}`,
         'br-exists',
         bridgeName,
@@ -130,7 +132,8 @@ export async function createSwitch(bridgeName: string) {
   const proc = Bun.spawn(
     [
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       '--',
       '--may-exist',
@@ -161,7 +164,8 @@ export async function addInterfaceToSwitch(iface: string, bridgeName: string) {
   const proc = Bun.spawn(
     [
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       '--may-exist',
       'add-port',
@@ -200,7 +204,8 @@ export async function connectSwitches(bridgeA: string, bridgeB: string) {
   const proc = Bun.spawn(
     [
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       '--',
       '--may-exist',
@@ -243,7 +248,8 @@ export async function disconnectSwitches(bridgeA: string, bridgeB: string) {
   const proc = Bun.spawn(
     [
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       '--',
       '--if-exists',
@@ -271,7 +277,8 @@ export async function removeInterfaceFromSwitch(
   const proc = Bun.spawn(
     [
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       '--if-exists',
       'del-port',
@@ -291,7 +298,8 @@ export async function removeSwitch(bridgeName: string) {
     const listProc = Bun.spawn(
       [
         'sudo',
-        '/usr/bin/ovs-vsctl',
+        '-n',
+        OVS_SCRIPT,
         `--timeout=${ovsVsctlTimeout}`,
         'list-ports',
         bridgeName,
@@ -317,7 +325,8 @@ export async function removeSwitch(bridgeName: string) {
         const peerProc = Bun.spawn(
           [
             'sudo',
-            '/usr/bin/ovs-vsctl',
+            '-n',
+            OVS_SCRIPT,
             `--timeout=${ovsVsctlTimeout}`,
             'get',
             'interface',
@@ -338,7 +347,8 @@ export async function removeSwitch(bridgeName: string) {
           const partnerBridgeProc = Bun.spawn(
             [
               'sudo',
-              '/usr/bin/ovs-vsctl',
+              '-n',
+              OVS_SCRIPT,
               `--timeout=${ovsVsctlTimeout}`,
               'port-to-br',
               peerPort,
@@ -360,7 +370,8 @@ export async function removeSwitch(bridgeName: string) {
             // Delete the port on the partner switch
             await Bun.spawn([
               'sudo',
-              '/usr/bin/ovs-vsctl',
+              '-n',
+              OVS_SCRIPT,
               `--timeout=${ovsVsctlTimeout}`,
               '--if-exists',
               'del-port',
@@ -384,7 +395,8 @@ export async function removeSwitch(bridgeName: string) {
   const delProc = Bun.spawn(
     [
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       '--if-exists',
       'del-br',
@@ -405,6 +417,8 @@ async function spawnForJson(cmds: string[]) {
   }
 }
 
+// ovs.sh runs ovs-vsctl as root, limited to bridges, ports and interfaces.
+const OVS_SCRIPT = '/usr/lib/hyparvisor/scripts/ovs.sh';
 // network.sh changes the files of systemd-networkd and interfaces as root.
 const NETWORK_SCRIPT = '/usr/lib/hyparvisor/scripts/network.sh';
 
@@ -631,7 +645,8 @@ IPv6AcceptRA=no`
     const ovsProc = Bun.spawn(
       [
         'sudo',
-        '/usr/bin/ovs-vsctl',
+        '-n',
+        OVS_SCRIPT,
         `--timeout=${ovsVsctlTimeout}`,
         '--',
         '--may-exist',
@@ -942,7 +957,8 @@ export async function listSwitches() {
   try {
     const proc = Bun.spawn([
       'sudo',
-      '/usr/bin/ovs-vsctl',
+      '-n',
+      OVS_SCRIPT,
       `--timeout=${ovsVsctlTimeout}`,
       '--format=json',
       'list',
@@ -990,7 +1006,8 @@ export async function listSwitches() {
 async function getPortDetails(uuid: string) {
   const proc = Bun.spawn([
     'sudo',
-    '/usr/bin/ovs-vsctl',
+    '-n',
+    OVS_SCRIPT,
     `--timeout=${ovsVsctlTimeout}`,
     '--format=json',
     'list',
@@ -1021,7 +1038,8 @@ async function getPortDetails(uuid: string) {
 async function getInterfaceDetails(uuid: string) {
   const proc = Bun.spawn([
     'sudo',
-    '/usr/bin/ovs-vsctl',
+    '-n',
+    OVS_SCRIPT,
     `--timeout=${ovsVsctlTimeout}`,
     '--format=json',
     'list',

@@ -19,7 +19,8 @@ import {
 // The host port is the internal interface named like the switch. Open
 // vSwitch cannot delete it, so "removed" is remembered as well.
 
-const OVS_VSCTL = '/usr/bin/ovs-vsctl';
+// ovs-vsctl as root, limited to bridges, ports and interfaces.
+const OVS_VSCTL = '/usr/lib/hyparvisor/scripts/ovs.sh';
 const TIMEOUT = '--timeout=5';
 const OFF_LINK = 'hyparvisor-off-link-';
 const OFF_PORT = 'hyparvisor-off-port-';
@@ -236,6 +237,7 @@ async function ovsJson(table: string, columns: string): Promise<OvsTable> {
   const proc = Bun.spawn(
     [
       'sudo',
+      '-n',
       OVS_VSCTL,
       TIMEOUT,
       '--format=json',
@@ -394,7 +396,7 @@ function validName(name: string) {
 }
 
 async function ovs(args: string[]) {
-  const proc = Bun.spawn(['sudo', OVS_VSCTL, TIMEOUT, ...args], {
+  const proc = Bun.spawn(['sudo', '-n', OVS_VSCTL, TIMEOUT, ...args], {
     stdout: 'pipe',
     stderr: 'pipe',
   });
