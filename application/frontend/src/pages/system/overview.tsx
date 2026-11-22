@@ -1,6 +1,7 @@
 import StandardLayout from '@/components/layout/standard-layout';
 import { Maintenance } from '@/components/system/maintenance';
 import { Pill } from '@/components/system/parts';
+import { Settings } from '@/components/system/settings';
 import { hostStatus, useHostMessages } from '@/lib/host-status';
 
 // The installation of the host: what needs to be done, and its basic
@@ -42,6 +43,7 @@ export default function SystemOverview() {
         <div className="flex flex-wrap items-start gap-7">
           <div className="flex min-w-0 flex-[999_1_620px] flex-col gap-7">
             <Maintenance />
+            <Settings />
           </div>
         </div>
       </div>

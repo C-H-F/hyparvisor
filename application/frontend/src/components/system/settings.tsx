@@ -1,0 +1,472 @@
+import ComboBox from '@/components/combobox';
+import { Button } from '@/components/shadcn/ui/button';
+import { Input } from '@/components/shadcn/ui/input';
+import { Label } from '@/components/shadcn/ui/label';
+import { Switch } from '@/components/shadcn/ui/switch';
+import { useHostStore, useHostname } from '@/lib/host-status';
+import { cn } from '@/lib/shadcn-utils';
+import { client } from '@/trpc-client';
+import { Loader2 } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Pill } from './parts';
+
+type TimeSettings = Awaited<
+  ReturnType<typeof client.host.getTimeSettings.query>
+>;
+type SessionLength = Awaited<
+  ReturnType<typeof client.host.getSessionLength.query>
+>;
+
+const HOUR = 60 * 60 * 1000;
+const HOSTNAME = /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+
+const errorText = (exc: unknown) =>
+  (exc as { message?: string })?.message ?? String(exc);
+
+// Settings of the host that have no page of their own. Only administrators
+// may change them.
+export function Settings() {
+  const [administrator, setAdministrator] = useState(false);
+  useEffect(() => {
+    client.user.getSessionInfo
+      .query()
+      .then((x) => setAdministrator(x.role === 'Administrator'))
+      .catch(() => {});
+  }, []);
+  return (
+    <section aria-labelledby="settings" className="flex flex-col gap-3">
+      <h2 id="settings" className="text-base font-semibold">
+        Settings
+      </h2>
+      <div className="divide-y rounded-lg border bg-card">
+        <HostnameRow canEdit={administrator} />
+        <TimeRow canEdit={administrator} />
+        <SessionRow canEdit={administrator} />
+      </div>
+      {!administrator && (
+        <p className="text-xs text-muted-foreground">
+          Only administrators can change these settings.
+        </p>
+      )}
+    </section>
+  );
+}
+
+// One setting: what it is, its value, and a button that opens its editor in
+// place.
+function Row({
+  label,
+  hint,
+  canEdit,
+  editing,
+  onEdit,
+  editLabel = 'Change',
+  value,
+  editor,
+  saving,
+  error,
+  onCancel,
+  onSave,
+  saveDisabled,
+}: {
+  label: string;
+  hint: string;
+  canEdit: boolean;
+  editing: boolean;
+  onEdit: () => void;
+  editLabel?: string;
+  value: ReactNode;
+  editor: ReactNode;
+  saving: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSave: () => void;
+  saveDisabled?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        'grid items-center gap-x-4 gap-y-3 px-5 py-4 text-sm md:grid-cols-[12rem_minmax(0,1fr)_auto]',
+        editing && 'items-start bg-muted/40'
+      )}
+    >
+      <div>
+        <p className="font-medium">{label}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+      </div>
+      <div className="flex min-w-0 flex-col gap-2">
+        {editing ? editor : value}
+        {editing && error && (
+          <p className="text-xs text-destructive" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="flex gap-2 md:justify-end">
+        {editing ? (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={saving || saveDisabled}
+              onClick={onSave}
+            >
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!canEdit}
+            title={canEdit ? undefined : 'Only administrators can change this.'}
+            onClick={onEdit}
+          >
+            {editLabel}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Editing state shared by the rows: open, saving and the last error.
+function useEditor() {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (action: () => Promise<void>) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await action();
+      setEditing(false);
+    } catch (exc) {
+      setError(errorText(exc));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return {
+    editing,
+    saving,
+    error,
+    save,
+    open: () => {
+      setError(null);
+      setEditing(true);
+    },
+    close: () => setEditing(false),
+  };
+}
+
+function HostnameRow({ canEdit }: { canEdit: boolean }) {
+  const hostname = useHostname();
+  const setStoreHostname = useHostStore((x) => x.setHostname);
+  const editor = useEditor();
+  const [name, setName] = useState('');
+  const valid = HOSTNAME.test(name);
+  const save = () =>
+    editor.save(async () => {
+      await client.host.setHostname.mutate({ hostname: name });
+      setStoreHostname(name);
+    });
+  return (
+    <Row
+      label="Host name"
+      hint="Shown in the panel and on the network"
+      canEdit={canEdit && hostname !== null}
+      editing={editor.editing}
+      onEdit={() => {
+        setName(hostname ?? '');
+        editor.open();
+      }}
+      editLabel="Rename"
+      value={<span className="font-mono">{hostname ?? '…'}</span>}
+      editor={
+        <>
+          <Label htmlFor="system-hostname" className="sr-only">
+            Host name
+          </Label>
+          <Input
+            id="system-hostname"
+            className="max-w-xs font-mono"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value.trim())}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && valid) save();
+              if (e.key === 'Escape') editor.close();
+            }}
+          />
+          <p className="text-xs text-muted-foreground">
+            {valid || name === ''
+              ? 'Up to 63 letters, digits and dashes. Other computers may know the host by its old name until their DNS cache expires.'
+              : 'Use only letters, digits and dashes, and no dash at the start or end.'}
+          </p>
+        </>
+      }
+      saving={editor.saving}
+      error={editor.error}
+      onCancel={editor.close}
+      onSave={save}
+      saveDisabled={!valid || name === hostname}
+    />
+  );
+}
+
+function TimeRow({ canEdit }: { canEdit: boolean }) {
+  const [settings, setSettings] = useState<TimeSettings | null>(null);
+  // Difference between the clock of the host and that of the browser.
+  const [offset, setOffset] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [zones, setZones] = useState<string[] | null>(null);
+  const [zone, setZone] = useState('');
+  const [ntp, setNtp] = useState(false);
+  const editor = useEditor();
+
+  const show = (x: TimeSettings) => {
+    setSettings(x);
+    setOffset(x.now - Date.now());
+  };
+  useEffect(() => {
+    client.host.getTimeSettings.query().then(show, () => {});
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const clock = useMemo(
+    () =>
+      settings
+        ? new Intl.DateTimeFormat('en', {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            timeZone: settings.timezone,
+          })
+        : null,
+    [settings?.timezone]
+  );
+  const zoneValues = useMemo(
+    () => Object.fromEntries((zones ?? []).map((x) => [x, x])),
+    [zones]
+  );
+
+  return (
+    <Row
+      label="Time"
+      hint="Logins, updates and backups use it"
+      canEdit={canEdit && settings !== null}
+      editing={editor.editing}
+      onEdit={() => {
+        setZone(settings!.timezone);
+        setNtp(settings!.ntp);
+        if (!zones)
+          client.host.listTimezones.query().then(setZones, () => setZones([]));
+        editor.open();
+      }}
+      value={
+        settings ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-mono tabular-nums">
+              {clock?.format(now + offset)}
+            </span>
+            <span className="text-muted-foreground">{settings.timezone}</span>
+            {settings.synchronized ? (
+              <Pill tone="ok" dot>
+                Synchronized
+              </Pill>
+            ) : settings.ntp ? (
+              <Pill tone="attention" dot>
+                Not synchronized yet
+              </Pill>
+            ) : (
+              <Pill tone="neutral">Set by hand</Pill>
+            )}
+          </div>
+        ) : (
+          <span className="text-muted-foreground">…</span>
+        )
+      }
+      editor={
+        <>
+          <div className="max-w-xs">
+            {zones ? (
+              <ComboBox
+                kindName="time zone"
+                values={zoneValues}
+                selected={zone}
+                onSelect={setZone}
+              />
+            ) : (
+              <p className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading the time
+                zones…
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch
+              id="system-ntp"
+              checked={ntp}
+              disabled={!settings?.canNtp}
+              onCheckedChange={setNtp}
+            />
+            <Label htmlFor="system-ntp">Synchronize over the network</Label>
+          </div>
+          {!settings?.canNtp && (
+            <p className="text-xs text-muted-foreground">
+              No time synchronization service is installed on the host.
+            </p>
+          )}
+        </>
+      }
+      saving={editor.saving}
+      error={editor.error}
+      onCancel={editor.close}
+      onSave={() =>
+        editor.save(async () =>
+          show(
+            await client.host.setTimeSettings.mutate({
+              timezone: zone !== settings?.timezone ? zone : undefined,
+              ntp: ntp !== settings?.ntp ? ntp : undefined,
+            })
+          )
+        )
+      }
+      saveDisabled={
+        !zone || (zone === settings?.timezone && ntp === settings?.ntp)
+      }
+    />
+  );
+}
+
+const PRESETS = [1, 8, 24, 7 * 24];
+const presetLabel = (hours: number) =>
+  hours % 24 === 0 && hours >= 48
+    ? `${hours / 24} days`
+    : hours === 1
+      ? '1 hour'
+      : `${hours} hours`;
+const lengthLabel = (ms: number) => {
+  const hours = ms / HOUR;
+  if (Number.isInteger(hours)) return presetLabel(hours);
+  return `${Math.round(ms / 60000)} minutes`;
+};
+
+function SessionRow({ canEdit }: { canEdit: boolean }) {
+  const [length, setLength] = useState<SessionLength | null>(null);
+  // Hours, as typed.
+  const [hours, setHours] = useState('');
+  const [custom, setCustom] = useState(false);
+  const editor = useEditor();
+  useEffect(() => {
+    client.host.getSessionLength.query().then(setLength, () => {});
+  }, []);
+
+  const ms = Math.round(Number(hours) * HOUR);
+  const valid =
+    !!length && Number.isFinite(ms) && ms >= length.min && ms <= length.max;
+
+  return (
+    <Row
+      label="Session length"
+      hint="For every user of this host"
+      canEdit={canEdit && length !== null}
+      editing={editor.editing}
+      onEdit={() => {
+        const current = length!.length / HOUR;
+        setHours(String(+current.toFixed(2)));
+        setCustom(!PRESETS.includes(current));
+        editor.open();
+      }}
+      value={<span>{length ? lengthLabel(length.length) : '…'}</span>}
+      editor={
+        <>
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label="Session length"
+          >
+            {PRESETS.map((x) => {
+              const checked = !custom && Number(hours) === x;
+              return (
+                <Button
+                  key={x}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  role="radio"
+                  aria-checked={checked}
+                  className={cn(
+                    checked && 'border-foreground ring-1 ring-foreground'
+                  )}
+                  onClick={() => {
+                    setCustom(false);
+                    setHours(String(x));
+                  }}
+                >
+                  {presetLabel(x)}
+                </Button>
+              );
+            })}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              role="radio"
+              aria-checked={custom}
+              className={cn(
+                custom && 'border-foreground ring-1 ring-foreground'
+              )}
+              onClick={() => setCustom(true)}
+            >
+              Custom…
+            </Button>
+          </div>
+          {custom && (
+            <div className="flex items-center gap-2">
+              <Input
+                id="system-session-hours"
+                type="number"
+                min={0.25}
+                max={720}
+                step={0.25}
+                className="w-28"
+                value={hours}
+                onChange={(e) => setHours(e.target.value)}
+              />
+              <Label htmlFor="system-session-hours">hours</Label>
+            </div>
+          )}
+          <p className="max-w-prose text-xs text-muted-foreground">
+            {valid || !length
+              ? 'Opening a page extends the session. Two hours before it ends, a badge at the account points to “Extend session”. Applies from the next login or extension.'
+              : `Choose between ${lengthLabel(length.min)} and ${lengthLabel(length.max)}.`}
+          </p>
+        </>
+      }
+      saving={editor.saving}
+      error={editor.error}
+      onCancel={editor.close}
+      onSave={() =>
+        editor.save(async () => {
+          await client.host.setSessionLength.mutate({ length: ms });
+          setLength((x) => (x ? { ...x, length: ms } : x));
+        })
+      }
+      saveDisabled={!valid || ms === length?.length}
+    />
+  );
+}
