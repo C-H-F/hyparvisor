@@ -78,8 +78,8 @@ const websockifyWrapper = createWebsockifyWrapper({
     try {
       const x = jwt.verify(urlPath, getJwtRuntimeSecret(), {
         algorithms: [allowedJwtAlgorithms[0]],
-      }) as { port: number };
-      return +x.port;
+      }) as { port: number; host?: string };
+      return { host: x.host ?? '127.0.0.1', port: +x.port };
     } catch (ex) {
       throw new Error(`Invalid token: ${ex}`);
     }

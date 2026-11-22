@@ -2,15 +2,19 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { connect } from 'node:net';
 import { closeSocketWithError } from './utils.js';
 
-export function defaultWebsockifyPortResolver(urlPath: string) {
+export type WebsockifyTarget = { host: string; port: number };
+
+export function defaultWebsockifyPortResolver(
+  urlPath: string
+): WebsockifyTarget {
   const portStr = urlPath.replace(/^\//, '');
-  const serverPort = parseInt(portStr, 10);
-  return serverPort;
+  return { host: '127.0.0.1', port: parseInt(portStr, 10) };
 }
 
 export function createWebsockifyWrapper(args: {
   rootPath: string;
-  resolvePort?: (urlPath: string) => number;
+  // Where the display is: its host and port.
+  resolvePort?: (urlPath: string) => WebsockifyTarget;
 }) {
   const rootPath = args.rootPath;
   const resolvePort = args.resolvePort ?? defaultWebsockifyPortResolver;
@@ -35,8 +39,9 @@ export function createWebsockifyWrapper(args: {
       const pathPart = urlStr.substring(rootPath.length);
 
       let serverPort: number;
+      let serverHost: string;
       try {
-        serverPort = resolvePort(pathPart);
+        ({ port: serverPort, host: serverHost } = resolvePort(pathPart));
       } catch (error: any) {
         console.warn(`[Websockify] 🔒 Auth Failed: ${error.message}`);
         // HTTP 403 Forbidden antworten und schließen
@@ -67,7 +72,7 @@ export function createWebsockifyWrapper(args: {
         wsClient.binaryType = 'arraybuffer';
 
         const tcpSocket = connect(
-          { port: serverPort, host: '127.0.0.1' },
+          { port: serverPort, host: serverHost },
           () => {
             console.log(
               `[Websockify] 🔗 Bridge established :${serverPort} <-> Browser`

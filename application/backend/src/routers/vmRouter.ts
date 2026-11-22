@@ -30,6 +30,7 @@ import {
 } from '../models/network.js';
 import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
 import jwt from 'jsonwebtoken';
+import { vncTarget } from '../system/vncListen.js';
 import { backupInfo, backupToken, getBackupInfo } from '../system/vmBackup.js';
 import {
   checkRestore,
@@ -741,14 +742,14 @@ export const vmRouter = trpc.router({
         '--domain',
         input.name,
       ]);
-      const display = /:(\d+)\s*$/.exec(stdout.trim())?.[1];
-      if (display === undefined)
+      // Where the display listens, see the VNC setting of the host.
+      const target = vncTarget(stdout);
+      if (!target)
         throw new TRPCError({
           code: 'PRECONDITION_FAILED',
           message: `${input.name} has no VNC display.`,
         });
-      const port = 5900 + +display;
-      return jwt.sign({ port }, getJwtRuntimeSecret(), {
+      return jwt.sign(target, getJwtRuntimeSecret(), {
         algorithm: allowedJwtAlgorithms[0],
         expiresIn: '60s',
       });
