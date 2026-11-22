@@ -36,6 +36,8 @@ import {
   textOf,
   vmState,
 } from './vmBackup.js';
+import { withVncListen } from './vncListen.js';
+import { getVncListen } from './vncSettings.js';
 
 // Restores a backup of vmBackup.ts: the files go back to their paths and the
 // configuration is defined again, replacing the VM with the same UUID.
@@ -372,7 +374,9 @@ async function restore(pending: PendingRestore, archive: Readable) {
 
   for (const path of written) await rename(path + SUFFIX, path);
   for (const [path, data] of privileged) await writePrivileged(path, data);
-  await define(pending.xml);
+  // The display listens where this host wants it, not where the host of
+  // the backup did.
+  await define(withVncListen(pending.xml, getVncListen()) ?? pending.xml);
   return plan.name;
 }
 

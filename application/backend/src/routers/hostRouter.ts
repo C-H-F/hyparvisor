@@ -14,6 +14,8 @@ import {
   setTimezone,
   timeSettings,
 } from '../system/hostSettings.js';
+import { vncSettings } from '../system/vncListen.js';
+import { getVncSettings, setVncListen } from '../system/vncSettings.js';
 import { and, gt, lte, sql } from 'drizzle-orm';
 import {
   getHostAbout,
@@ -274,4 +276,53 @@ export const hostRouter = trpc.router({
       return getTimeSettings();
     }),
   //#endregion setTimeSettings
+  //#region getVncSettings
+  getVncSettings: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/host/getVncSettings',
+        tags: ['host'],
+        summary:
+          'Where the VNC displays of the VMs listen, the addresses to choose from and the VMs that listen elsewhere.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(vncSettings)
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getVncSettings();
+    }),
+  //#endregion getVncSettings
+  //#region setVncListen
+  setVncListen: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/host/setVncListen',
+        tags: ['host'],
+        summary:
+          'Sets where the VNC displays listen and writes it into every VM.',
+        description:
+          '127.0.0.1: only through the console of Hyparvisor. 0.0.0.0: on every network adapter. Running VMs keep their display until they are started again; they are returned in `restart`.',
+        protect: true,
+      },
+    })
+    .input(z.object({ address: z.string() }))
+    .output(
+      z.object({
+        restart: z.string().array(),
+        failed: z.object({ vm: z.string(), reason: z.string() }).array(),
+      })
+    )
+    .mutation(async function ({ ctx, input }) {
+      await requireAdministrator(ctx.session);
+      let result: Awaited<ReturnType<typeof setVncListen>> | undefined;
+      await change(async () => {
+        result = await setVncListen(input.address);
+      });
+      return result!;
+    }),
+  //#endregion setVncListen
 });

@@ -30,7 +30,8 @@ import {
 } from '../models/network.js';
 import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
 import jwt from 'jsonwebtoken';
-import { vncTarget } from '../system/vncListen.js';
+import { vncTarget, withVncListen } from '../system/vncListen.js';
+import { getVncListen } from '../system/vncSettings.js';
 import { backupInfo, backupToken, getBackupInfo } from '../system/vmBackup.js';
 import {
   checkRestore,
@@ -349,7 +350,11 @@ export const vmRouter = trpc.router({
       const existingXml = definition.uuid
         ? await getDomainXml(definition.uuid)
         : undefined;
-      await setDomainXml(writeVmDefinition(definition, existingXml));
+      const xml = writeVmDefinition(definition, existingXml);
+      // A new VM gets the VNC address of the host.
+      await setDomainXml(
+        existingXml ? xml : (withVncListen(xml, getVncListen()) ?? xml)
+      );
     }),
   //#endregion
   //#region listOperatingSystems
