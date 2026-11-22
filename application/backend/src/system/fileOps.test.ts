@@ -23,9 +23,9 @@ describe('fileOps', () => {
     await copyEntry(at('src'), at('copy'));
     expect(await readFile(at('copy/sub/x.txt'), 'utf8')).toBe('hello');
     await writeFile(at('other.txt'), 'other');
-    await expect(copyEntry(at('other.txt'), at('copy/sub/x.txt'))).rejects.toThrow(
-      'already exists'
-    );
+    await expect(
+      copyEntry(at('other.txt'), at('copy/sub/x.txt'))
+    ).rejects.toThrow('already exists');
     expect(await readFile(at('copy/sub/x.txt'), 'utf8')).toBe('hello');
     await expect(copyEntry(at('src'), at('src/sub/inner'))).rejects.toThrow(
       'into itself'
