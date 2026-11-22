@@ -45,7 +45,10 @@ export function lastSystemUpgrade(log: string) {
 
 // Snapshot ids of boot-snapshot.sh, newest first.
 export function snapshotIds(names: string[]) {
-  return names.filter((x) => snapshotTime(x) !== null).sort().reverse();
+  return names
+    .filter((x) => snapshotTime(x) !== null)
+    .sort()
+    .reverse();
 }
 
 export async function getRecoverySummary(): Promise<RecoverySummary> {

@@ -10,12 +10,14 @@ describe('hostOverview', () => {
     const log = [
       '[2026-11-10T09:00:00+0100] [PACMAN] starting full system upgrade',
       '[2026-11-10T09:01:00+0100] [ALPM] upgraded linux (6.17.6-1 -> 6.17.7-1)',
-      '[2026-11-18T10:00:00+0100] [PACMAN] Running \'pacman -S curl\'',
+      "[2026-11-18T10:00:00+0100] [PACMAN] Running 'pacman -S curl'",
       '[2026-11-18T10:30:00+0100] [PACMAN] starting full system upgrade',
       '[2026-11-18T10:31:00+0100] [ALPM] transaction completed',
       '',
     ].join('\n');
-    expect(lastSystemUpgrade(log)).toBe(Date.parse('2026-11-18T10:30:00+01:00'));
+    expect(lastSystemUpgrade(log)).toBe(
+      Date.parse('2026-11-18T10:30:00+01:00')
+    );
     expect(lastSystemUpgrade('')).toBe(null);
   });
 
