@@ -21,7 +21,7 @@ import {
   Timer,
   User,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { type HostMessage, useHostMessages } from '@/lib/host-status';
 import {
   HoverCard,
@@ -51,6 +51,9 @@ const severityStyles: Record<Message['severity'], string> = {
 
 // Below this, the remaining session time is highlighted.
 const WARN_BEFORE = 10 * 60 * 1000;
+// Opening a page extends the session, but at most this often.
+const EXTEND_INTERVAL = 60 * 1000;
+let lastExtend = 0;
 
 const relativeFormat = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 const dateFormat = new Intl.DateTimeFormat('en', {
@@ -100,16 +103,23 @@ export default function Header() {
   const [now, setNow] = useState(() => Date.now());
   const [extending, setExtending] = useState(false);
   const messages = useHostMessages() ?? [];
+  const { pathname } = useLocation();
 
+  // Opening a page counts as activity and extends the session.
   useEffect(() => {
     (async () => {
       try {
+        if (Date.now() - lastExtend > EXTEND_INTERVAL) {
+          lastExtend = Date.now();
+          await client.user.extend.mutate();
+        }
         setInfo(await client.user.getSessionInfo.query());
+        setNow(Date.now());
       } catch {
         setSessionToken(null);
       }
     })();
-  }, []);
+  }, [pathname]);
 
   // Seconds matter only shortly before the session ends.
   const remaining = info ? info.sessionEnd - now : Infinity;
@@ -131,6 +141,7 @@ export default function Header() {
     try {
       const end = await client.user.extend.mutate();
       if (end) setInfo((x) => (x ? { ...x, sessionEnd: +new Date(end) } : x));
+      lastExtend = Date.now();
       setNow(Date.now());
     } finally {
       setExtending(false);
