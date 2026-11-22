@@ -6,6 +6,17 @@ import {
   AlertTitle,
 } from '@/components/shadcn/ui/alert';
 import { Button } from '@/components/shadcn/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/shadcn/ui/dialog';
+import { Input } from '@/components/shadcn/ui/input';
+import { Label } from '@/components/shadcn/ui/label';
+import { useToast } from '@/components/shadcn/ui/use-toast';
 import { Switch as ToggleSwitch } from '@/components/shadcn/ui/switch';
 import {
   DropdownMenu,
@@ -17,11 +28,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/shadcn/ui/dropdown-menu';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/shadcn/ui/tooltip';
 import { useAsyncEffect } from '@/lib/react-utils';
 import { Network } from '@/models';
 import { client } from '@/trpc-client';
@@ -31,8 +37,10 @@ import {
   ArrowLeftRightIcon,
   ArrowRightLeftIcon,
   ChevronsLeftRightEllipsisIcon,
+  CircleHelpIcon,
   EthernetPortIcon,
   LinkIcon,
+  MonitorIcon,
   NetworkIcon,
   PackageCheckIcon,
   PencilIcon,
@@ -40,6 +48,8 @@ import {
   PlusIcon,
   PowerIcon,
   PowerOffIcon,
+  ServerIcon,
+  ShieldAlertIcon,
   SquareIcon,
   Trash2Icon,
   UnplugIcon,
@@ -51,12 +61,30 @@ type Interface = Awaited<
   ReturnType<typeof client.system.listInterfaces.query>
 >[0];
 
+type SwitchInfo = Awaited<
+  ReturnType<typeof client.system.listSwitchPorts.query>
+>[number];
+type SwitchPort = SwitchInfo['ports'][number];
+type PendingChange = Awaited<
+  ReturnType<typeof client.system.listPendingSwitchChanges.query>
+>[number];
+
 type Switch = {
   name: string;
   alias?: string | null;
   ports: string[];
   interface: Interface | null;
   power: 'up' | 'down' | 'unknown';
+  // Host, network cards, links and VMs, enabled or disabled.
+  info: SwitchInfo | null;
+};
+
+// A change that may cut the host off, confirmed by typing the switch name.
+type Confirmation = {
+  title: string;
+  text: string;
+  name: string;
+  run: () => Promise<void>;
 };
 
 export function Networks() {
@@ -67,6 +95,8 @@ export function Networks() {
   );
   const [switches, setSwitches] = useState<Switch[]>([]);
   const [now, setNow] = useState(new Date());
+  const [pending, setPending] = useState<PendingChange[]>([]);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   const [networks, setNetworks] = useState<Network[]>([]);
   useAsyncEffect(async () => {
@@ -119,6 +149,33 @@ export function Networks() {
   return (
     <StandardLayout>
       <h2 className="text-xl">Virtual Switches</h2>
+      {pending.map((change) => (
+        <Alert key={change.id} className="my-4 max-w-2xl">
+          <ShieldAlertIcon />
+          <AlertTitle>Keep this change?</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-4">
+            <span className="flex-1">
+              {change.id.replace('/', ': ')} was disabled. If this page can
+              still reach the host, keep the change. Otherwise it is taken back
+              in <strong>{countdown(now, new Date(change.revertAt))}</strong>.
+            </span>
+            <Button
+              onClick={async () => {
+                await client.system.keepSwitchChange.mutate({ id: change.id });
+                await refreshSwitchesAndInterfaces();
+              }}
+            >
+              Keep
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ))}
+      {confirmation && (
+        <ConfirmDialog
+          confirmation={confirmation}
+          onClose={() => setConfirmation(null)}
+        />
+      )}
       <div className="mb-10 bsolute top-24 flex gap-4 flex-row-reverse">
         <Button
           variant="secondary"
@@ -210,7 +267,7 @@ export function Networks() {
                       vSwitch={vSwitch}
                       onRefresh={refreshSwitchesAndInterfaces}
                       switches={switches}
-                      setSwitches={setSwitches}
+                      onConfirm={setConfirmation}
                     />
                   );
                 })()
@@ -285,7 +342,7 @@ export function Networks() {
               vSwitch={sw}
               onRefresh={refreshSwitchesAndInterfaces}
               switches={switches}
-              setSwitches={setSwitches}
+              onConfirm={setConfirmation}
             />
           ))}
       </div>
@@ -405,6 +462,12 @@ export function Networks() {
     const serverInterfaces = await client.system.listInterfaces.query();
     setInterfaces(serverInterfaces);
     const serverSwitches = await client.system.listSwitches.query();
+    const portInfo = await client.system.listSwitchPorts
+      .query()
+      .catch(() => [] as SwitchInfo[]);
+    setPending(
+      await client.system.listPendingSwitchChanges.query().catch(() => [])
+    );
     const switches = [] as Switch[];
     for (const sw of serverSwitches) {
       switches.push({
@@ -415,6 +478,7 @@ export function Networks() {
         alias: null,
         power:
           serverInterfaces.find((i) => i.name === sw.name)?.power ?? 'unknown',
+        info: portInfo.find((x) => x.name === sw.name) ?? null,
       });
     }
     setSwitches(switches);
@@ -425,9 +489,52 @@ type VSwitchProps = {
   vSwitch?: Switch;
   onRefresh?: () => void;
   switches?: Switch[];
-  setSwitches?: (switches: Switch[]) => void;
+  onConfirm: (confirmation: Confirmation) => void;
 };
-function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
+function VSwitch({ vSwitch, onRefresh, switches, onConfirm }: VSwitchProps) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const info = vSwitch?.info;
+  const name = vSwitch?.name ?? '';
+  const linked = new Set(
+    (info?.ports ?? []).filter((p) => p.kind === 'switch').map((p) => p.name)
+  );
+
+  const act = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action();
+    } catch (exc) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not change the port',
+        description: (exc as any)?.message ?? String(exc),
+        duration: 10000,
+      });
+    } finally {
+      setBusy(false);
+      onRefresh?.();
+    }
+  };
+
+  // Disabling or removing a port the host depends on is confirmed first.
+  const guarded = (
+    port: SwitchPort,
+    verb: string,
+    run: (confirmed: boolean) => Promise<unknown>
+  ) => {
+    if (!port.critical) return act(() => run(false));
+    onConfirm({
+      title: `${verb} ${port.kind === 'host' ? 'the host port' : port.name}?`,
+      text:
+        `The host reaches the network through ${name}. This may cut its ` +
+        `connection, also to Hyparvisor. If this page cannot reach the host ` +
+        `afterwards, the change is taken back after two minutes.`,
+      name,
+      run: () => act(() => run(true)),
+    });
+  };
+
   return (
     <div className="inline-flex p-2 border-2 border-gray-500 rounded-xl flex-col gap-2 items-center">
       <div className="self-stretch flex items-center">
@@ -438,7 +545,7 @@ function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
               className="font-bold text-xs flex gap-2 w-full p-2"
             >
               <ArrowRightLeftIcon className="w-4 h-4" />
-              <span>{vSwitch?.alias || vSwitch?.name + ''}</span>
+              <span>{vSwitch?.alias || name}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
@@ -448,40 +555,32 @@ function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
               </DropdownMenuSubTrigger>
               <DropdownMenuPortal>
                 <DropdownMenuSubContent>
-                  {(switches ?? ([] as Switch[]))
-                    .filter((s) => s.name !== vSwitch?.name)
+                  {info?.hostRemoved && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        act(() =>
+                          client.system.addSwitchHostPort.mutate({
+                            bridge: name,
+                          })
+                        )
+                      }
+                    >
+                      <ServerIcon className="mr-2" /> Host
+                    </DropdownMenuItem>
+                  )}
+                  {(switches ?? [])
+                    .filter((s) => s.name !== name && !linked.has(s.name))
                     .map((s) => (
                       <DropdownMenuItem
                         key={s.name}
-                        onClick={async () => {
-                          if (!vSwitch) return;
-                          if (setSwitches) {
-                            const tempSwitches = [
-                              ...(switches ?? ([] as Switch[])).map((sw) => {
-                                if (sw.name === vSwitch.name) {
-                                  return {
-                                    ...sw,
-                                    ports: [...sw.ports, 'creating...'],
-                                  };
-                                }
-                                if (sw.name === s.name) {
-                                  return {
-                                    ...sw,
-                                    ports: [...sw.ports, 'creating...'],
-                                  };
-                                }
-                                return sw;
-                              }),
-                            ];
-                            setSwitches(tempSwitches);
-                          }
-
-                          await client.system.connectSwitches.mutate({
-                            bridgeA: vSwitch.name,
-                            bridgeB: s.name,
-                          });
-                          if (onRefresh) onRefresh();
-                        }}
+                        onClick={() =>
+                          act(() =>
+                            client.system.connectSwitches.mutate({
+                              bridgeA: name,
+                              bridgeB: s.name,
+                            })
+                          )
+                        }
                       >
                         <ArrowLeftRightIcon className="mr-2" /> {s.name}
                       </DropdownMenuItem>
@@ -507,156 +606,175 @@ function VSwitch({ vSwitch, onRefresh, switches, setSwitches }: VSwitchProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              className="p-2"
-              onClick={async () => {
-                if (!vSwitch) return;
-                if (vSwitch.interface && vSwitch.power === 'up') {
-                  if (
-                    !confirm(
-                      `Are you sure you want to turn down "${vSwitch.name}"?` +
-                        ` This will disconnect the interface` +
-                        ` "${vSwitch.interface.name}".` +
-                        `\nYou might lose connection to the server if you` +
-                        ` are connected through this interface!`
-                    )
-                  )
-                    return;
-                }
-                client.system.setInterfacePower.mutate({
-                  iface: vSwitch.name,
-                  power: vSwitch.power === 'up' ? 'down' : 'up',
-                });
-                if (onRefresh) onRefresh();
-              }}
-            >
-              {vSwitch?.power === 'up' ? (
-                <PowerIcon className="w-4 h-4 text-green-500" />
-              ) : (
-                <PowerOffIcon className="w-4 h-4 text-red-500" />
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p className="text-center">
-              {`Switch "${vSwitch?.name ?? ''}" is ${(vSwitch?.power ?? 'unknown').toUpperCase()}.`}
-              <br />
-              {`Click to turn it ${(vSwitch?.power ?? 'unknown') === 'down' ? 'UP' : 'DOWN'}.`}
-            </p>
-          </TooltipContent>
-        </Tooltip>
       </div>
       <div className="flex items-center gap-4 flex-wrap">
-        {(vSwitch?.ports ?? [])
-          .filter((p) => p !== vSwitch?.name)
-          .map((name, i) => (
-            <DropdownMenu key={i}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="inline-flex flex-col items-center p-2 h-16"
-                  disabled={name.indexOf('.') >= 0}
-                >
-                  <EthernetPortIcon className="w-6 h-6" />
-                  <span>
-                    {getSwitchAliasOrName(
-                      getOppositePort(name, switches ?? []).switch
-                    ) ?? name}
-                  </span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
+        {(info?.ports ?? []).map((port) => (
+          <DropdownMenu key={port.id}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                className={
+                  'inline-flex flex-col items-center p-2 h-16' +
+                  (port.enabled ? '' : ' border-dashed opacity-60')
+                }
+                disabled={busy}
+                title={portTitle(port)}
+              >
+                <PortIcon port={port} />
+                <span>
+                  {port.name}
+                  {!port.enabled && ' (off)'}
+                </span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {port.kind !== 'other' && (
                 <DropdownMenuItem
-                  disabled={vSwitch?.interface?.name === name}
-                  onClick={async () => {
-                    if (!vSwitch) return;
-                    if (vSwitch.interface?.name === name) {
-                      alert('Can not delete interface port!');
-                      return;
-                    }
-
-                    const { switch: oppositeSwitch, port: oppositePort } =
-                      getOppositePort(name, switches ?? []);
-
-                    if (setSwitches) {
-                      const tempSwitches = [
-                        ...(switches ?? ([] as Switch[])).map((s) => {
-                          if (s.name === vSwitch.name) {
-                            return {
-                              ...s,
-                              ports: [
-                                ...s.ports.filter((p) => p !== name),
-                                'removing...',
-                              ],
-                            };
-                          }
-                          if (
-                            oppositeSwitch &&
-                            s.name === oppositeSwitch.name
-                          ) {
-                            return {
-                              ...s,
-                              ports: [
-                                ...s.ports.filter((p) => p !== oppositePort),
-                                'removing...',
-                              ],
-                            };
-                          }
-                          return s;
-                        }),
-                      ];
-                      setSwitches(tempSwitches);
-                    }
-
-                    // Delete opposite (if it has no interface assigned)
-                    if (oppositeSwitch && !oppositeSwitch.interface) {
-                      await client.system.removeInterfaceFromSwitch.mutate({
-                        bridgeName: oppositeSwitch.name,
-                        iface: oppositePort,
-                      });
-                    }
-
-                    await client.system.removeInterfaceFromSwitch.mutate({
-                      bridgeName: vSwitch.name,
-                      iface: name,
-                    });
-
-                    // Delete opposite (if it has an interface assigned)
-                    if (oppositeSwitch && oppositeSwitch.interface) {
-                      await client.system.removeInterfaceFromSwitch.mutate({
-                        bridgeName: oppositeSwitch.name,
-                        iface: oppositePort,
-                      });
-                    }
-                    if (onRefresh) onRefresh();
-                  }}
+                  onClick={() =>
+                    port.enabled
+                      ? guarded(port, 'Disable', (confirmed) =>
+                          client.system.setSwitchPortEnabled.mutate({
+                            bridge: name,
+                            port: port.id,
+                            enabled: false,
+                            confirmed,
+                          })
+                        )
+                      : act(() =>
+                          client.system.setSwitchPortEnabled.mutate({
+                            bridge: name,
+                            port: port.id,
+                            enabled: true,
+                          })
+                        )
+                  }
+                >
+                  {port.enabled ? (
+                    <PowerOffIcon className="mr-2" />
+                  ) : (
+                    <PowerIcon className="mr-2" />
+                  )}
+                  {port.enabled ? 'Disable' : 'Enable'}
+                </DropdownMenuItem>
+              )}
+              {port.kind === 'switch' && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    act(() =>
+                      client.system.removeSwitchLink.mutate({
+                        bridge: name,
+                        other: port.name,
+                      })
+                    )
+                  }
                 >
                   <UnplugIcon className="mr-2" /> Remove connection
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ))}
+              )}
+              {port.kind === 'host' && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    guarded(port, 'Remove', (confirmed) =>
+                      client.system.removeSwitchHostPort.mutate({
+                        bridge: name,
+                        confirmed,
+                      })
+                    )
+                  }
+                >
+                  <UnplugIcon className="mr-2" /> Remove host
+                </DropdownMenuItem>
+              )}
+              {port.kind === 'vm' && (
+                <DropdownMenuItem asChild>
+                  <Link to={'/vm/show/' + encodeURIComponent(port.name)}>
+                    <MonitorIcon className="mr-2" /> Open VM
+                  </Link>
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ))}
       </div>
     </div>
   );
 }
 
-function getOppositePort(port: string, switches: Switch[]) {
-  let oppositePortName = port.replace(/^pa-/, 'pb-');
-  if (oppositePortName === port) oppositePortName = port.replace(/^pb-/, 'pa-');
-  if (oppositePortName === port) return { switch: null, port }; // No opposite
-  for (const sw of switches) {
-    if (sw.ports.includes(oppositePortName))
-      return { switch: sw, port: oppositePortName };
-  }
-  return { switch: null, port: oppositePortName };
+function PortIcon({ port }: { port: SwitchPort }) {
+  const className = 'w-6 h-6';
+  if (port.kind === 'host') return <ServerIcon className={className} />;
+  if (port.kind === 'switch')
+    return <ArrowLeftRightIcon className={className} />;
+  if (port.kind === 'physical')
+    return <EthernetPortIcon className={className} />;
+  if (port.kind === 'vm') return <MonitorIcon className={className} />;
+  return <CircleHelpIcon className={className} />;
 }
-function getSwitchAliasOrName(sw: Switch | null | undefined) {
-  if (!sw) return sw;
-  return sw.alias || sw.name;
+
+function portTitle(port: SwitchPort) {
+  const state = port.enabled ? '' : ' Disabled.';
+  if (port.kind === 'host')
+    return (
+      'The host itself.' +
+      (port.addresses?.length ? ' ' + port.addresses.join(', ') : '') +
+      state
+    );
+  if (port.kind === 'switch') return `Link to ${port.name}.${state}`;
+  if (port.kind === 'physical') return `Network card ${port.name}.${state}`;
+  if (port.kind === 'vm')
+    return `${port.name} (${port.mac}), ${
+      port.running ? 'running' : 'shut off'
+    }.${state}`;
+  return port.name;
+}
+
+function ConfirmDialog({
+  confirmation,
+  onClose,
+}: {
+  confirmation: Confirmation;
+  onClose: () => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const matches = typed.trim() === confirmation.name;
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{confirmation.title}</DialogTitle>
+          <DialogDescription>{confirmation.text}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!matches) return;
+            onClose();
+            confirmation.run();
+          }}
+        >
+          <Label htmlFor="network-confirm">
+            Type <b className="font-mono">{confirmation.name}</b> to confirm
+          </Label>
+          <Input
+            id="network-confirm"
+            autoComplete="off"
+            spellCheck={false}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="destructive" disabled={!matches}>
+              Continue
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function countdownMs(now: Date, then: Date | string) {
