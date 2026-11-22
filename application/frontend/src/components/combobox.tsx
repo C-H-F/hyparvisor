@@ -60,10 +60,12 @@ export default function ComboBox(props: {
                 <CommandItem
                   key={key}
                   value={key}
-                  onSelect={(currVal) => {
-                    setValue(currVal);
-                    props.onSelect?.(currVal);
-                    //setOpen(false);
+                  // cmdk passes the value in lower case, so "Europe/Vienna"
+                  // would become "europe/vienna". The key is the real one.
+                  onSelect={() => {
+                    setValue(key);
+                    props.onSelect?.(key);
+                    setOpen(false);
                   }}
                 >
                   {value}
