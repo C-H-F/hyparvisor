@@ -1,24 +1,26 @@
 import { inferAsyncReturnType } from '@trpc/server';
-import { CreateNextContextOptions } from '@trpc/server/adapters/next';
+import type { CreateExpressContextOptions } from '@trpc/server/adapters/express';
 import { clientAddress } from './loginThrottle.js';
+import { isHttps, sessionCookie, sessionFromRequest } from './sessionCookie.js';
 
-export async function createContext({ req }: CreateNextContextOptions) {
-  async function getSessionFromHeader() {
-    const auth = req?.headers?.authorization;
-    if (typeof auth === 'string') {
-      const index = auth.indexOf(' ');
-      return auth.substring(index + 1);
-    }
-    return null;
-  }
-  const session = await getSessionFromHeader();
+export async function createContext({ req, res }: CreateExpressContextOptions) {
+  const headers = req?.headers ?? {};
+  const secure = isHttps(
+    !!(req?.socket as { encrypted?: boolean })?.encrypted,
+    headers
+  );
   return {
-    session,
+    // From the Authorization header, or the cookie of the web interface.
+    session: sessionFromRequest(headers),
     // The address of the browser, also behind a reverse proxy on the host.
     address: clientAddress(
       req?.socket?.remoteAddress,
-      req?.headers?.['x-forwarded-for']
+      headers['x-forwarded-for']
     ),
+    // Sets or, with null, removes the session cookie of the browser.
+    setSessionCookie(session: string | null, end: Date | null) {
+      res?.append('Set-Cookie', sessionCookie(session, end, secure));
+    },
   };
 }
 export type Context = inferAsyncReturnType<typeof createContext>;

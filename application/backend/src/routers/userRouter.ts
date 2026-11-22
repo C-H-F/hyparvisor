@@ -117,6 +117,9 @@ export const userRouter = trpc.router({
           end: sessionEnd,
         })
         .run();
+      // The browser keeps the session in an HttpOnly cookie; API clients
+      // use the returned id.
+      ctx.setSessionCookie(sessionId, sessionEnd);
       return sessionId;
     }),
   //#endregion login
@@ -141,6 +144,7 @@ export const userRouter = trpc.router({
         .set({ end: new Date() })
         .where(eq(sessions.id, ctx.session))
         .run();
+      ctx.setSessionCookie(null, null);
     }),
   extend: trpc.procedure
     .meta({
@@ -164,6 +168,8 @@ export const userRouter = trpc.router({
         .set({ end })
         .where(eq(sessions.id, ctx.session))
         .run();
+      // Also moves a session of the header into the cookie.
+      ctx.setSessionCookie(ctx.session, end);
       return end;
     }),
   //#endregion logout
