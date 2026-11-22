@@ -51,3 +51,9 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/drives.sh format *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/vm-state.sh list *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/vm-state.sh cat *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/vm-state.sh write *
+
+# Host name, time zone and time synchronization from the system page.
+# host-settings.sh checks the values.
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh hostname *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh timezone *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh ntp *
