@@ -102,6 +102,7 @@ package() {
   install -Dm700 "system/usr/lib/hyparvisor/scripts/host-settings.sh" "$pkgdir/usr/lib/hyparvisor/scripts/host-settings.sh"
   install -Dm700 "system/usr/lib/hyparvisor/scripts/features.sh" "$pkgdir/usr/lib/hyparvisor/scripts/features.sh"
   install -Dm700 "system/usr/lib/hyparvisor/scripts/network.sh" "$pkgdir/usr/lib/hyparvisor/scripts/network.sh"
+  install -Dm700 "system/usr/lib/hyparvisor/scripts/ovs.sh" "$pkgdir/usr/lib/hyparvisor/scripts/ovs.sh"
 
   # /usr/share/hyparvisor/html
   install -d "$pkgdir/usr/share/$pkgname/html"
