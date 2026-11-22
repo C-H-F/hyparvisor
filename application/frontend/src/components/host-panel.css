@@ -113,7 +113,7 @@
   color: #fff;
 }
 .host-panel__status {
-  color: var(--status-text, var(--status));
+  color: var(--status);
   transition: color 1s;
 }
 .host-panel__dot {
@@ -181,20 +181,21 @@
 }
 
 /* Light theme: a white plate on pale combs. The bright logo colors are too
-   faint as text on white, so the status text uses darker shades. */
+   faint on white, so the status and the accents use darker shades of them. */
 :root:not(.dark) .host-panel {
   --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20.78' height='36'%3E%3Cpath d='M10.39 0L20.78 6V18L10.39 24L0 18V6ZM10.39 24V36' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E");
+  --status: #94a3b8;
   background: linear-gradient(160deg, #ffffff 0%, #eef1f6 100%);
   color: #1f2937;
 }
 :root:not(.dark) .host-panel[data-status='ok'] {
-  --status-text: #0e7490;
+  --status: #0e7490;
 }
 :root:not(.dark) .host-panel[data-status='attention'] {
-  --status-text: #a16207;
+  --status: #a16207;
 }
 :root:not(.dark) .host-panel[data-status='critical'] {
-  --status-text: #a21caf;
+  --status: #a21caf;
 }
 :root:not(.dark) .host-panel__grid {
   opacity: 0.06;
@@ -206,7 +207,8 @@
   color: #111827;
 }
 :root:not(.dark) .host-panel__plate-wrap {
-  filter: drop-shadow(0 0 6px var(--status)) drop-shadow(0 4px 8px rgba(15, 23, 42, 0.18));
+  filter: drop-shadow(0 0 6px var(--status))
+    drop-shadow(0 4px 8px rgba(15, 23, 42, 0.18));
 }
 :root:not(.dark) .host-panel__plate {
   background: linear-gradient(160deg, #ffffff 0%, #e8ecf3 80%);
@@ -218,15 +220,25 @@
   background: rgba(15, 23, 42, 0.2);
   color: #475569;
 }
+:root:not(.dark) .hex-button[data-accent='cyan'] {
+  --accent: #0e7490;
+}
+:root:not(.dark) .hex-button[data-accent='yellow'] {
+  --accent: #a16207;
+}
+:root:not(.dark) .hex-button[data-accent='magenta'] {
+  --accent: #a21caf;
+}
 :root:not(.dark) .hex-button::before {
   background: #ffffff;
 }
-:root:not(.dark) .hex-button:hover::before {
-  background: #f1f5f9;
-}
 :root:not(.dark) .hex-button:hover,
 :root:not(.dark) .hex-button[data-highlight='true'] {
-  color: #0f172a;
+  background: var(--accent);
+  color: var(--accent);
+}
+:root:not(.dark) .hex-button:hover::before {
+  background: #f8fafc;
 }
 :root:not(.dark) .hex-button:focus-visible {
   background: #0f172a;
