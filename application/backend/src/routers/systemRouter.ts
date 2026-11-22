@@ -35,12 +35,7 @@ import {
   mountVolume,
   unmountVolume,
 } from '../system/drives.js';
-import {
-  installPackage,
-  isPackageInstalled,
-  removePackage,
-  syncPackages,
-} from '../system/packageManager.js';
+import { changeFeatures, isPackageInstalled } from '../system/packageManager.js';
 import { getLiveResponse, makeLiveResponse } from '../liveResponse.js';
 import { stripANSI } from 'bun';
 import {
@@ -1123,15 +1118,19 @@ export const systemRouter = trpc.router({
             );
           }
 
-          for (const feature of input.remove) {
-            liveResponse.addChunk(`\n❌️ Removing feature "${feature}."\n`);
-            await removePackage(feature, {}, (chunk) =>
+          if (input.remove.length > 0) {
+            liveResponse.addChunk(
+              `\n❌️ Removing ${input.remove.map((x) => `"${x}"`).join(', ')}\n`
+            );
+            await changeFeatures('remove', input.remove, (chunk) =>
               liveResponse.addChunk(stripANSI(chunk))
             );
           }
-          for (const feature of input.add) {
-            liveResponse.addChunk(`\n📦 Installing feature "${feature}"\n`);
-            await installFeature(feature, (chunk) =>
+          if (input.add.length > 0) {
+            liveResponse.addChunk(
+              `\n📦 Installing ${input.add.map((x) => `"${x}"`).join(', ')}\n`
+            );
+            await changeFeatures('install', input.add, (chunk) =>
               liveResponse.addChunk(stripANSI(chunk))
             );
           }
@@ -1711,75 +1710,7 @@ function regexAt(str: string, r: RegExp, index: number = 1) {
   return match.at(index) ?? null;
 }
 
-const FEATURE_PREFIX = `${pkgname}-feature-`;
 const FEATURE_DIR = `/usr/share/${pkgname}/features`;
-async function makeFeaturePackage(
-  featureName: string,
-  destinationDir: string,
-  onData?: (chunk: string) => void
-) {
-  const featureBaseName = path.basename(featureName);
-  if (!featureBaseName.startsWith(FEATURE_PREFIX))
-    throw new Error(`Feature has to start with "${FEATURE_PREFIX}"`);
-
-  const featureSourceDir = `${FEATURE_DIR}/${featureBaseName}`;
-  const pkgbuildSrc = path.join(featureSourceDir, 'PKGBUILD');
-
-  // Security check
-  try {
-    const realPath = await fs.realpath(pkgbuildSrc);
-    if (!realPath.startsWith(FEATURE_DIR)) {
-      throw new Error('Security violation: Path traversal detected!');
-    }
-  } catch (e) {
-    console.error(
-      `Feature '${featureName}'@'${pkgbuildSrc}' not found or invalid. ${e}`
-    );
-    throw new Error(`Feature '${featureName}' not found or invalid.`);
-  }
-
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hyparvisor-build-'));
-  try {
-    await fs.cp(featureSourceDir, tempDir, { recursive: true });
-
-    const buildProc = Bun.spawn(['makepkg', '-sc', '--noconfirm'], {
-      cwd: tempDir,
-      env: {
-        ...process.env,
-        HOME: tempDir,
-        PKGDEST: tempDir,
-      },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
-    //onData?.(`\nmakepkg ${featureName}\n`); // TODO. forward output instead
-    const { stderr } = await forwardProc2Fnc(buildProc, onData, {
-      returnFullStderr: true,
-    });
-    await buildProc.exited;
-
-    if (buildProc.exitCode !== 0) {
-      throw new Error(`Build failed: ${stderr}`);
-    }
-
-    const files = await fs.readdir(tempDir);
-    const pkgFiles = files.filter((f) => f.endsWith('.pkg.tar.zst'));
-
-    // Move is not ok here since we probably work in tempfs mount
-    for (const pkgFile of pkgFiles)
-      await fs.copyFile(
-        path.join(tempDir, pkgFile),
-        path.join(destinationDir, pkgFile)
-      );
-
-    return pkgFiles;
-  } catch (err) {
-    throw err;
-  } finally {
-    await fs.rm(tempDir, { recursive: true, force: true });
-  }
-}
-
 async function readPkgbuild(path: string) {
   const pkgbuild = await fs.readFile(path, 'utf-8');
 
@@ -1796,98 +1727,6 @@ async function readPkgbuild(path: string) {
 
   const installed = await isPackageInstalled(pkgname);
   return { pkgname, pkgdesc, depends, installed };
-}
-
-async function makeFeaturePackageWithDependencies(
-  featureName: string,
-  destinationDir: string,
-  onData?: (chunk: string) => void
-) {
-  let result = [] as string[];
-  const pkgbuildSrc = `${FEATURE_DIR}/${featureName}/PKGBUILD`;
-
-  const pkg = await readPkgbuild(pkgbuildSrc);
-
-  for (const dep of pkg.depends.filter((x) => x.startsWith(FEATURE_PREFIX))) {
-    result.push(
-      ...(await makeFeaturePackageWithDependencies(dep, destinationDir, onData))
-    );
-  }
-  result.push(
-    ...(await makeFeaturePackage(featureName, destinationDir, onData))
-  );
-
-  for (const pkg of result) {
-    const proc = Bun.spawn(
-      [
-        'repo-add',
-        '/var/lib/hyparvisor/repo/hyparvisor-local.db.tar.gz',
-        path.join(REPO_DIR, pkg),
-      ],
-      {
-        cwd: REPO_DIR,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        env: { ...process.env, TERM: 'dumb', NO_COLOR: '1', CLICOLOR: '0' },
-      }
-    );
-    await forwardProc2Fnc(proc, onData);
-    await proc.exited;
-  }
-  await syncPackages({}, onData);
-
-  return result;
-}
-
-const REPO_DIR = '/var/lib/hyparvisor/repo';
-async function installFeature(
-  featureName: string,
-  onData?: (chunk: string) => void
-) {
-  // Ensure hyparvisor-local repository is available for pacman.
-  if (!(await Bun.file(`${REPO_DIR}/hyparvisor-local.db`).exists())) {
-    // Init database. Otherwise we won't be able to install stuff.
-    const pkg = (
-      await makeFeaturePackage('hyparvisor-feature-empty', REPO_DIR, onData)
-    )[0];
-    const proc = Bun.spawn(
-      [
-        'repo-add',
-        `${REPO_DIR}/hyparvisor-local.db.tar.gz`,
-        path.join(REPO_DIR, pkg),
-      ],
-      {
-        cwd: REPO_DIR,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        env: { ...process.env, TERM: 'dumb', NO_COLOR: '1', CLICOLOR: '0' },
-      }
-    );
-    await forwardProc2Fnc(proc, onData);
-    await proc.exited;
-  }
-  await ensureRepoConfigured(onData);
-  await syncPackages({}, onData);
-
-  await makeFeaturePackageWithDependencies(featureName, REPO_DIR, onData);
-
-  await installPackage(featureName, {}, onData);
-}
-
-export async function ensureRepoConfigured(onData?: (chunk: string) => void) {
-  const proc = Bun.spawn(
-    ['sudo', '/usr/lib/hyparvisor/scripts/manage-repo.sh', 'install'],
-    {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    }
-  );
-  await forwardProc2Fnc(proc, onData);
-  await proc.exited;
-
-  if (proc.exitCode === 0) return true;
-  if (proc.exitCode === 2) return false;
-  throw new Error(`Failed to configure pacman repository! (${proc.exitCode})`);
 }
 
 // Port changes report their reason to the frontend, a needed confirmation
