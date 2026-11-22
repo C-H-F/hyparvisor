@@ -156,13 +156,32 @@ function UpdateCard() {
   );
 }
 
-function RecoveryCard() {
+// Shared by the recovery card and the facts about the host, loaded once per
+// visit of the page.
+let recoverySummary: Promise<RecoverySummary | null> | null = null;
+let recoverySummaryAt = 0;
+export function useRecoverySummary() {
   const [summary, setSummary] = useState<RecoverySummary | null>(null);
+  useEffect(() => {
+    if (!recoverySummary || Date.now() - recoverySummaryAt > 10 * 1000) {
+      recoverySummaryAt = Date.now();
+      recoverySummary = client.host.getRecoverySummary
+        .query()
+        .catch(() => null);
+    }
+    let active = true;
+    recoverySummary.then((x) => active && setSummary(x));
+    return () => {
+      active = false;
+    };
+  }, []);
+  return summary;
+}
+
+function RecoveryCard() {
+  const summary = useRecoverySummary();
   const failed =
     useHostMessages()?.some((x) => x.kind === 'update-failed') ?? false;
-  useEffect(() => {
-    client.host.getRecoverySummary.query().then(setSummary, () => {});
-  }, []);
   const snapshots = summary?.snapshots;
   return (
     <StatusCard

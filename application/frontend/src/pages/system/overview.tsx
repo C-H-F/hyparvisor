@@ -1,4 +1,5 @@
 import StandardLayout from '@/components/layout/standard-layout';
+import { AboutHost } from '@/components/system/about';
 import { Maintenance } from '@/components/system/maintenance';
 import { Pill } from '@/components/system/parts';
 import { Settings } from '@/components/system/settings';
@@ -45,6 +46,7 @@ export default function SystemOverview() {
             <Maintenance />
             <Settings />
           </div>
+          <AboutHost />
         </div>
       </div>
     </StandardLayout>
