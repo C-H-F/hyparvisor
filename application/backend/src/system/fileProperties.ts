@@ -27,7 +27,9 @@ export const fileProperties = z.object({
   // Bytes taken on the disk, less than size for sparse files.
   allocated: z.number(),
   // For a folder: the files and folders in it, all levels.
-  contains: z.object({ files: z.number(), folders: z.number() }).nullable(),
+  contains: z
+    .object({ files: z.number(), folders: z.number(), incomplete: z.boolean() })
+    .nullable(),
   owner: z.string(),
   group: z.string(),
   // "rwxr-xr-x"
@@ -90,14 +92,28 @@ async function readImageInfo(file: string) {
     .catch(() => null);
 }
 
-// "1234\t/path" of du, in bytes.
+// The output of a command that may fail for some entries only, like du on
+// a folder with an unreadable subfolder: what it printed, and whether it
+// failed.
+async function partial(command: string, args: string[]) {
+  try {
+    const { stdout } = await execFileAsync(command, args, {
+      maxBuffer: 256 * 1024 * 1024,
+    });
+    return { stdout, failed: false };
+  } catch (exc) {
+    const stdout = (exc as { stdout?: unknown })?.stdout;
+    if (typeof stdout !== 'string' || stdout === '') throw exc;
+    return { stdout, failed: true };
+  }
+}
+
+// Sizes in bytes of "1234\t/path" of du, and the entries below the folder.
 async function folderSize(folder: string) {
   const [apparent, allocated, count] = await Promise.all([
-    execFileAsync('du', ['-s', '--bytes', '--', folder]),
-    execFileAsync('du', ['-s', '--block-size=1', '--', folder]),
-    execFileAsync('find', [folder, '-mindepth', '1', '-printf', '%y\n'], {
-      maxBuffer: 256 * 1024 * 1024,
-    }),
+    partial('du', ['-s', '--bytes', '--', folder]),
+    partial('du', ['-s', '--block-size=1', '--', folder]),
+    partial('find', [folder, '-mindepth', '1', '-printf', '%y\n']),
   ]);
   const types = count.stdout.split('\n');
   return {
@@ -106,6 +122,8 @@ async function folderSize(folder: string) {
     contains: {
       folders: types.filter((x) => x === 'd').length,
       files: types.filter((x) => x !== 'd' && x !== '').length,
+      // Some subfolders could not be read, the numbers are a lower bound.
+      incomplete: apparent.failed || count.failed,
     },
   };
 }
