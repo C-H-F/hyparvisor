@@ -1,11 +1,21 @@
-# System and package management
-# TODO: Limit access to pacman and systemctl
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/pacman *
+# System updates run in hyparvisor-update.service, restarts and power off
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl start hyparvisor-update
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl reboot
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl poweroff
+
 # Features: features.sh builds them as root-controlled packages and only
 # installs or removes packages named hyparvisor-feature-*.
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/features.sh install *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/features.sh remove *
-hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl *
+
+# The services of features, after installing or removing them
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl daemon-reload
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl enable --now ovs-vswitchd
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl disable --now ovs-vswitchd
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl enable --now virtlogd.service libvirtd.service
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl disable --now libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl enable --now linux-modules-cleanup.service
+hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl disable --now linux-modules-cleanup.service
 
 # Network daemons and tools
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ovs-vsctl *
