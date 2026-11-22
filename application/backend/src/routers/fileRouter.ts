@@ -20,6 +20,7 @@ import { execFileAsync } from '../virshManager.js';
 import { isCommandAvailable } from '../utils.js';
 import { TRPCError } from '@trpc/server';
 import { copyEntry, moveEntry } from '../system/fileOps.js';
+import { fileProperties, getProperties } from '../system/fileProperties.js';
 
 // A failed copy or move is reported with its reason.
 async function transfer(action: () => Promise<void>) {
@@ -260,6 +261,26 @@ export const fileRouter = trpc.router({
       await transfer(() => copyEntry(input.source, input.destination));
     }),
   //#endregion cp
+  //#region properties
+  properties: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/file/properties',
+        tags: ['file'],
+        summary: 'Details of a file or directory.',
+        description:
+          'Owner, permissions and times; for a directory the size of everything in it, for a disk image what qemu-img reads from it.',
+        protect: true,
+      },
+    })
+    .input(z.object({ path: z.string() }))
+    .output(fileProperties)
+    .query(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getProperties(input.path);
+    }),
+  //#endregion properties
   //#region touch
   touch: trpc.procedure
     .meta({
