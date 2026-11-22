@@ -3,7 +3,13 @@ import { access, readFile, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { space, spaceOf, STORAGE } from './storage.js';
+import {
+  parseMountinfo,
+  space,
+  spaceOf,
+  STORAGE,
+  storageMountPoint,
+} from './storage.js';
 import { readVmDefinition } from '../models/vm.js';
 
 const execFileAsync = promisify(execFile);
@@ -44,6 +50,8 @@ export const drive = z.object({
   volumes: volume.array(),
   // The VMs the drive is passed through to.
   usedBy: z.string().array(),
+  // The storage of Hyparvisor is on this drive.
+  holdsStorage: z.boolean(),
 });
 export type Drive = z.infer<typeof drive>;
 
@@ -89,7 +97,9 @@ export function drivesFrom(
   devices: BlockDevice[],
   names: Map<string, string>,
   byId: Map<string, string>,
-  usedBy: Map<string, string[]>
+  usedBy: Map<string, string[]>,
+  // Mount point of the file system the storage is on, e.g. "/".
+  storageMount: string | null = null
 ): Drive[] {
   // Partitions next to their disk would make a system disk look unused.
   if (devices.some((x) => x.type === 'part'))
@@ -136,6 +146,9 @@ export function drivesFrom(
           volumes,
           // A partition passed through counts for its drive.
           usedBy: [...new Set(all.flatMap((x) => usedBy.get(x.path) ?? []))],
+          holdsStorage:
+            storageMount !== null &&
+            all.some((x) => x.mountpoints.includes(storageMount)),
         };
       })
   );
@@ -202,7 +215,10 @@ export async function listDrives(): Promise<Drive[]> {
     JSON.parse(stdout).blockdevices,
     names,
     await readById(),
-    await passedThrough()
+    await passedThrough(),
+    storageMountPoint(
+      parseMountinfo(await readFile('/proc/self/mountinfo', 'utf8'))
+    )
   );
   for (const drive of drives)
     for (const volume of drive.volumes)

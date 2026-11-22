@@ -63,8 +63,15 @@ describe('drives', () => {
     devices as any,
     parseDrivesConfig('bbbb-1111 Backups\n'),
     new Map([['/dev/sdc', '/dev/disk/by-id/ata-VM_DISK_S1']]),
-    new Map([['/dev/sdc', ['win11']]])
+    new Map([['/dev/sdc', ['win11']]]),
+    '/'
   );
+
+  test('finds the drive with the storage', () => {
+    expect(drives.filter((x) => x.holdsStorage).map((x) => x.path)).toEqual([
+      '/dev/sda',
+    ]);
+  });
 
   test('lists disks only, without zram', () => {
     expect(drives.map((x) => x.path)).toEqual([

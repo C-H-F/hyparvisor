@@ -64,6 +64,16 @@ export function parseMountinfo(mountinfo: string) {
   return mounts;
 }
 
+// The mount point the storage is on: its own mount, or the closest one above.
+export function storageMountPoint(mounts: Map<string, Mount>) {
+  let path = STORAGE;
+  while (!mounts.has(path)) {
+    if (path === '/') return null;
+    path = path.replace(/\/[^/]*$/, '') || '/';
+  }
+  return path;
+}
+
 export function storageInfoFrom(mounts: Map<string, Mount>): StorageInfo {
   const own = mounts.get(STORAGE);
   if (own)
