@@ -18,6 +18,20 @@ import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
 import { execFileAsync } from '../virshManager.js';
 import { isCommandAvailable } from '../utils.js';
+import { TRPCError } from '@trpc/server';
+import { copyEntry, moveEntry } from '../system/fileOps.js';
+
+// A failed copy or move is reported with its reason.
+async function transfer(action: () => Promise<void>) {
+  try {
+    await action();
+  } catch (exc) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: exc instanceof Error ? exc.message : String(exc),
+    });
+  }
+}
 
 async function getFsEntry(dir: string, name: string) {
   const fullPath = path.join(dir, name);
@@ -214,6 +228,8 @@ export const fileRouter = trpc.router({
         path: '/file/mv',
         tags: ['file'],
         summary: 'Moves a file or directory.',
+        description:
+          'Never overwrites the destination. Works between file systems, e.g. from the storage to a mounted drive.',
         protect: true,
       },
     })
@@ -221,9 +237,29 @@ export const fileRouter = trpc.router({
     .output(z.void())
     .mutation(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      await rename(input.source, input.destination);
+      await transfer(() => moveEntry(input.source, input.destination));
     }),
   //#endregion mv
+  //#region cp
+  cp: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/file/cp',
+        tags: ['file'],
+        summary: 'Copies a file or directory.',
+        description:
+          'Keeps permissions and times and never overwrites the destination. On btrfs the copy shares its data with the original, so large disk images are copied at once.',
+        protect: true,
+      },
+    })
+    .input(z.object({ source: z.string(), destination: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await transfer(() => copyEntry(input.source, input.destination));
+    }),
+  //#endregion cp
   //#region touch
   touch: trpc.procedure
     .meta({
