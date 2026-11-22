@@ -1,39 +1,121 @@
 import { client } from '@/trpc-client';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { create } from 'zustand';
 
 export type HostMessage = Awaited<
   ReturnType<typeof client.system.getMessages.query>
 >[number];
+export type UpdatePackage = Awaited<
+  ReturnType<typeof client.system.getUpdates.query>
+>['packages'][number];
 
 // ok: nothing to do, attention: small steps like an update or a reboot,
 // critical: an error that needs the user, e.g. a crashed VM.
 export type HostStatus = 'ok' | 'attention' | 'critical';
 
-const MAX_AGE = 30 * 1000;
-let pending: Promise<HostMessage[]> | null = null;
-let loadedAt = 0;
+// Messages are loaded again on a new page if they are older than this.
+const MESSAGES_MAX_AGE = 30 * 1000;
+// Everything is checked again after this, even if nobody clicks.
+const REFRESH_INTERVAL = 15 * 60 * 1000;
 
-// One request per page load, shared by all components that need the messages.
-function loadMessages() {
-  if (!pending || Date.now() - loadedAt > MAX_AGE) {
-    loadedAt = Date.now();
-    pending = client.system.getMessages.query().catch(() => []);
-  }
-  return pending;
+type HostStore = {
+  messages: HostMessage[] | null;
+  messagesAt: number;
+  // Null until the updates are checked for the first time.
+  updates: UpdatePackage[] | null;
+  updatesAt: number;
+  checkingUpdates: boolean;
+  // Loads the messages unless they are younger than maxAge.
+  loadMessages: (maxAge?: number) => Promise<void>;
+  // Asks the package manager for updates and refreshes the messages, so the
+  // update notice matches the list.
+  checkUpdates: () => Promise<void>;
+};
+
+let pendingMessages: Promise<void> | null = null;
+let pendingUpdates: Promise<void> | null = null;
+
+// One store for all components, so the header, the host panel and the pages
+// show the same state and share their requests.
+export const useHostStore = create<HostStore>()((set, get) => ({
+  messages: null,
+  messagesAt: 0,
+  updates: null,
+  updatesAt: 0,
+  checkingUpdates: false,
+  loadMessages: (maxAge = MESSAGES_MAX_AGE) => {
+    if (pendingMessages) return pendingMessages;
+    if (get().messages && Date.now() - get().messagesAt < maxAge)
+      return Promise.resolve();
+    pendingMessages = client.system.getMessages
+      .query()
+      .then((messages) => set({ messages, messagesAt: Date.now() }))
+      .catch(() => set((x) => ({ messages: x.messages ?? [] })))
+      .finally(() => {
+        pendingMessages = null;
+      });
+    return pendingMessages;
+  },
+  checkUpdates: () => {
+    if (pendingUpdates) return pendingUpdates;
+    set({ checkingUpdates: true });
+    pendingUpdates = client.system.getUpdates
+      .query()
+      .then((x) => set({ updates: x.packages, updatesAt: Date.now() }))
+      .catch(() => {})
+      .finally(() => {
+        pendingUpdates = null;
+        set({ checkingUpdates: false });
+      })
+      .then(() => get().loadMessages(0));
+    return pendingUpdates;
+  },
+}));
+
+// Checks everything every REFRESH_INTERVAL while a page shows host
+// information. A timestamp instead of a plain interval, so that changing the
+// page does not restart the 15 minutes.
+let lastRefresh = Date.now();
+let users = 0;
+let timer: ReturnType<typeof setInterval> | null = null;
+function useRefresh() {
+  useEffect(() => {
+    users++;
+    timer ??= setInterval(() => {
+      if (Date.now() - lastRefresh < REFRESH_INTERVAL) return;
+      lastRefresh = Date.now();
+      useHostStore.getState().checkUpdates();
+    }, 60 * 1000);
+    return () => {
+      if (--users === 0 && timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+  }, []);
 }
 
 export function useHostMessages() {
-  const [messages, setMessages] = useState<HostMessage[] | null>(null);
+  useRefresh();
+  const messages = useHostStore((x) => x.messages);
   useEffect(() => {
-    let active = true;
-    loadMessages().then((x) => {
-      if (active) setMessages(x);
-    });
-    return () => {
-      active = false;
-    };
+    useHostStore.getState().loadMessages();
   }, []);
   return messages;
+}
+
+// The list of available updates, checked on first use and then with the
+// regular refresh. `check` forces a new check.
+export function useUpdates() {
+  useRefresh();
+  const packages = useHostStore((x) => x.updates);
+  const checking = useHostStore((x) => x.checkingUpdates);
+  const check = useHostStore((x) => x.checkUpdates);
+  useEffect(() => {
+    const { updates, updatesAt } = useHostStore.getState();
+    if (!updates || Date.now() - updatesAt > REFRESH_INTERVAL) check();
+  }, []);
+  return { packages, checking, check };
 }
 
 export function hostStatus(messages: HostMessage[] | null): HostStatus | null {
