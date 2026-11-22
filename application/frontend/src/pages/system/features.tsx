@@ -17,6 +17,7 @@ import {
   TableRow,
 } from '@/components/shadcn/ui/table';
 import { useAsyncEffect } from '@/lib/react-utils';
+import { useUpdates } from '@/lib/host-status';
 import { isScrolledToBottom, scrollToBottom, unprefix } from '@/lib/utils';
 import { client } from '@/trpc-client';
 import {
@@ -34,7 +35,7 @@ type Feature = Awaited<ReturnType<typeof client.system.getFeatures.query>>[0];
 export default function Features() {
   const { hash } = useLocation();
   const [loadingFeatures, setLoadingFeatures] = useState(true);
-  const [updatesAvailable, setUpdatesAvailable] = useState(false);
+  const updatesAvailable = (useUpdates().packages?.length ?? 0) > 0;
   const [features, setFeatures] = useState([] as Feature[]);
   const [checked, setChecked] = useState([] as string[]);
   const [liveResponse, setLiveResponse] = useState('');
@@ -260,10 +261,6 @@ export default function Features() {
   }
   async function loadFeatures() {
     setLoadingFeatures(true);
-    try {
-      const updates = await client.system.getUpdates.query();
-      setUpdatesAvailable(updates.packages.length > 0);
-    } catch {}
     const features = await client.system.getFeatures.query();
     setFeatures(features);
     setChecked(features.filter((f) => f.installed).map((f) => f.pkgname));

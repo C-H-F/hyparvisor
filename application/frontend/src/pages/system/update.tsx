@@ -11,6 +11,7 @@ import {
   TableRow,
 } from '@/components/shadcn/ui/table';
 import { useAsyncEffect } from '@/lib/react-utils';
+import { useUpdates } from '@/lib/host-status';
 import { cn } from '@/lib/shadcn-utils';
 import { client } from '@/trpc-client';
 import {
@@ -23,18 +24,28 @@ import {
 import { useState } from 'react';
 import { isScrolledToBottom, scrollToBottom } from '@/lib/utils';
 
-type State = 'idle' | 'checking' | 'updating' | 'error';
-type UpdatePackages = Awaited<
-  ReturnType<typeof client.system.getUpdates.query>
->['packages'];
+type State = 'idle' | 'checking' | 'updating';
 
 export default function Update() {
-  const [packages, setPackages] = useState<UpdatePackages>([]);
-  const [state, setState] = useState<State>('idle');
+  // The list is shared with the rest of the interface and checked by it.
+  const updates = useUpdates();
+  const packages = updates.packages ?? [];
+  const [updating, setUpdating] = useState(false);
+  const state: State = updating
+    ? 'updating'
+    : updates.checking || !updates.packages
+      ? 'checking'
+      : 'idle';
   const [updateLog, setUpdateLog] = useState('');
 
+  // An update started elsewhere is still running: follow its log.
   useAsyncEffect(async () => {
-    await checkForUpdates();
+    if (await client.system.isUpdating.query()) {
+      setUpdating(true);
+      await showPendingUpdates();
+      setUpdating(false);
+      await updates.check();
+    }
   }, []);
 
   return (
@@ -159,25 +170,17 @@ export default function Update() {
   );
 
   async function checkForUpdates() {
-    setState('checking');
-
-    const updating = await client.system.isUpdating.query();
-    if (updating) {
-      setState('updating');
-      await showPendingUpdates();
-    }
-    setState('checking');
-    const response = await client.system.getUpdates.query();
-    setPackages(response.packages);
-    setState('idle');
+    await updates.check();
   }
   async function startUpdate() {
     client.system.update.mutate().catch(console.error);
-    setState('updating');
+    setUpdating(true);
     setUpdateLog('');
     await new Promise((cb) => setTimeout(cb, 1000));
     await showPendingUpdates();
-    await checkForUpdates();
+    setUpdating(false);
+    // Also clears the update notice in the header.
+    await updates.check();
   }
   async function showPendingUpdates() {
     let isUpdating = true;
