@@ -17,6 +17,15 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl disable --now libvirtd.service
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl enable --now linux-modules-cleanup.service
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl disable --now linux-modules-cleanup.service
 
+# Network files of Hyparvisor and the state of interfaces. network.sh
+# checks the file names and interfaces.
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/network.sh write *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/network.sh remove *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/network.sh link *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/network.sh flush *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/network.sh reconfigure *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/network.sh reload
+
 # Network daemons and tools
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/ovs-vsctl *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/networkctl status *
