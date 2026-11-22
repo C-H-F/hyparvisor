@@ -1084,7 +1084,7 @@ export async function isRebootRequired() {
       throw err;
     }
 
-    const pacmanProc = Bun.spawn(['sudo', 'pacman', '-Qo', moduleDir], {
+    const pacmanProc = Bun.spawn(['pacman', '-Qo', moduleDir], {
       stdout: 'ignore',
       stderr: 'ignore',
     });
