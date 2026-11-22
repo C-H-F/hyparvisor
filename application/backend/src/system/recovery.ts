@@ -100,7 +100,7 @@ export const packageChange = z.object({
 export type PackageChange = z.infer<typeof packageChange>;
 
 // "2026-11-20T10:00:00+0100" or, in older logs, "2026-11-20 10:00".
-function logTime(text: string) {
+export function logTime(text: string) {
   const iso = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})([+-]\d{2})(\d{2})$/.exec(
     text
   );
