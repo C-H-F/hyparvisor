@@ -4,6 +4,16 @@ import { fetchUserFromSession, requireAdministrator } from '../trpcUtils.js';
 import { db } from '../database/drizzle.js';
 import { keyValues, sessions, users } from '../database/schema.js';
 import { getSessionTimeout } from './userRouter.js';
+import { TRPCError } from '@trpc/server';
+import {
+  getTimeSettings,
+  hostname,
+  listTimezones,
+  setHostname,
+  setNtp,
+  setTimezone,
+  timeSettings,
+} from '../system/hostSettings.js';
 import { and, gt, lte, sql } from 'drizzle-orm';
 import {
   getHostAbout,
@@ -11,6 +21,18 @@ import {
   hostAbout,
   recoverySummary,
 } from '../system/hostOverview.js';
+
+// A failed change is reported with the reason of host-settings.sh.
+async function change(action: () => Promise<void>) {
+  try {
+    await action();
+  } catch (exc) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: exc instanceof Error ? exc.message : String(exc),
+    });
+  }
+}
 
 // Limits of the session length, in milliseconds.
 const MIN_SESSION = 15 * 60 * 1000;
@@ -170,4 +192,86 @@ export const hostRouter = trpc.router({
         .run();
     }),
   //#endregion setSessionLength
+  //#region setHostname
+  setHostname: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/host/setHostname',
+        tags: ['host'],
+        summary: 'Renames the host.',
+        protect: true,
+      },
+    })
+    .input(z.object({ hostname }))
+    .output(z.void())
+    .mutation(async function ({ ctx, input }) {
+      await requireAdministrator(ctx.session);
+      await change(() => setHostname(input.hostname));
+    }),
+  //#endregion setHostname
+  //#region getTimeSettings
+  getTimeSettings: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/host/getTimeSettings',
+        tags: ['host'],
+        summary:
+          'The clock, the time zone and the time synchronization of the host.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(timeSettings)
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getTimeSettings();
+    }),
+  //#endregion getTimeSettings
+  //#region listTimezones
+  listTimezones: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/host/listTimezones',
+        tags: ['host'],
+        summary: 'The time zones the host knows, like "Europe/Vienna".',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(z.string().array())
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return listTimezones();
+    }),
+  //#endregion listTimezones
+  //#region setTimeSettings
+  setTimeSettings: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/host/setTimeSettings',
+        tags: ['host'],
+        summary:
+          'Sets the time zone and turns the time synchronization on or off.',
+        protect: true,
+      },
+    })
+    .input(
+      z.object({
+        timezone: z.string().optional(),
+        ntp: z.boolean().optional(),
+      })
+    )
+    .output(timeSettings)
+    .mutation(async function ({ ctx, input }) {
+      await requireAdministrator(ctx.session);
+      if (input.timezone !== undefined)
+        await change(() => setTimezone(input.timezone!));
+      if (input.ntp !== undefined) await change(() => setNtp(input.ntp!));
+      return getTimeSettings();
+    }),
+  //#endregion setTimeSettings
 });
