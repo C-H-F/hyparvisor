@@ -1,5 +1,7 @@
 /* Status panel at the top of the sidebar. The status color comes from the
-   logo: cyan (ok), yellow (attention) and magenta (critical). */
+   logo: cyan (ok), yellow (attention) and magenta (critical). It is dark in
+   the dark theme and light in the light theme; the light variant is at the
+   end of this file. */
 .host-panel {
   --status: #6b7280;
   --breathe: 6s;
@@ -107,8 +109,11 @@
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.9));
 }
 
+.host-panel__name {
+  color: #fff;
+}
 .host-panel__status {
-  color: var(--status);
+  color: var(--status-text, var(--status));
   transition: color 1s;
 }
 .host-panel__dot {
@@ -173,6 +178,58 @@
 }
 .hex-button[data-accent='magenta'] {
   --accent: #ff00ff;
+}
+
+/* Light theme: a white plate on pale combs. The bright logo colors are too
+   faint as text on white, so the status text uses darker shades. */
+:root:not(.dark) .host-panel {
+  --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20.78' height='36'%3E%3Cpath d='M10.39 0L20.78 6V18L10.39 24L0 18V6ZM10.39 24V36' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E");
+  background: linear-gradient(160deg, #ffffff 0%, #eef1f6 100%);
+  color: #1f2937;
+}
+:root:not(.dark) .host-panel[data-status='ok'] {
+  --status-text: #0e7490;
+}
+:root:not(.dark) .host-panel[data-status='attention'] {
+  --status-text: #a16207;
+}
+:root:not(.dark) .host-panel[data-status='critical'] {
+  --status-text: #a21caf;
+}
+:root:not(.dark) .host-panel__grid {
+  opacity: 0.06;
+}
+:root:not(.dark) .host-panel__glow {
+  opacity: 0.15;
+}
+:root:not(.dark) .host-panel__name {
+  color: #111827;
+}
+:root:not(.dark) .host-panel__plate-wrap {
+  filter: drop-shadow(0 0 6px var(--status)) drop-shadow(0 4px 8px rgba(15, 23, 42, 0.18));
+}
+:root:not(.dark) .host-panel__plate {
+  background: linear-gradient(160deg, #ffffff 0%, #e8ecf3 80%);
+}
+:root:not(.dark) .host-panel__plate img {
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.3));
+}
+:root:not(.dark) .hex-button {
+  background: rgba(15, 23, 42, 0.2);
+  color: #475569;
+}
+:root:not(.dark) .hex-button::before {
+  background: #ffffff;
+}
+:root:not(.dark) .hex-button:hover::before {
+  background: #f1f5f9;
+}
+:root:not(.dark) .hex-button:hover,
+:root:not(.dark) .hex-button[data-highlight='true'] {
+  color: #0f172a;
+}
+:root:not(.dark) .hex-button:focus-visible {
+  background: #0f172a;
 }
 
 @keyframes host-panel-glow {

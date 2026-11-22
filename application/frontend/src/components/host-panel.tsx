@@ -60,7 +60,7 @@ export default function HostPanel() {
           </Link>
           <div className="min-w-0">
             <p
-              className="truncate text-lg font-semibold leading-tight text-white"
+              className="host-panel__name truncate text-lg font-semibold leading-tight"
               title={hostname ?? undefined}
             >
               {hostname ?? '…'}
