@@ -30,6 +30,9 @@ export async function mv(src: string, dst: string) {
 export async function cp(src: string, dst: string) {
   await client.file.cp.mutate({ source: src, destination: dst });
 }
+export async function properties(path: string) {
+  return client.file.properties.query({ path });
+}
 export async function touch(path: string) {
   await client.file.touch.mutate({ path });
 }
@@ -93,6 +96,7 @@ export default function Storage() {
           rm={rm}
           mv={mv}
           cp={cp}
+          properties={properties}
           touch={touch}
           mkdir={(path: string) => mkdir(path)}
           mkQcow2={mkQcow2Fnc}

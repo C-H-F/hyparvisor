@@ -23,6 +23,7 @@ import {
   useFileClipboard,
 } from '@/lib/file-clipboard';
 import { useToast } from '../shadcn/ui/use-toast';
+import { PropertiesDialog, type PropertiesFunc } from './properties-dialog';
 import { Input } from '../shadcn/ui/input';
 import { Button } from '../shadcn/ui/button';
 import { Toggle } from '../shadcn/ui/toggle';
@@ -85,6 +86,7 @@ export default function FileBrowser(props: {
   rm?: RmFunc;
   mv?: MvFunc;
   cp?: CpFunc;
+  properties?: PropertiesFunc;
   mkdir?: MkdirFunc;
   touch?: TouchFunc;
   mkQcow2?: MkQcow2Func | null;
@@ -103,6 +105,7 @@ export default function FileBrowser(props: {
   const [selection, setSelection] = useState<number[]>([]);
   const { clipboard, set: setClipboard } = useFileClipboard();
   const [pasting, setPasting] = useState(false);
+  const [propertiesPath, setPropertiesPath] = useState<string | null>(null);
   const { toast } = useToast();
   const showError = (title: string, exc: unknown) =>
     toast({
@@ -514,7 +517,13 @@ export default function FileBrowser(props: {
                       ) : (
                         ''
                       )}
-                      <ContextMenuItem>Properties</ContextMenuItem>
+                      {props.properties && (
+                        <ContextMenuItem
+                          onClick={() => setPropertiesPath(fullPath(entry))}
+                        >
+                          Properties
+                        </ContextMenuItem>
+                      )}
                     </ContextMenuContent>
                   </ContextMenu>
                 );
@@ -630,9 +639,20 @@ export default function FileBrowser(props: {
               )}
             </ContextMenuSubContent>
           </ContextMenuSub>
-          <ContextMenuItem>Properties</ContextMenuItem>
+          {props.properties && (
+            <ContextMenuItem onClick={() => setPropertiesPath(path)}>
+              Properties
+            </ContextMenuItem>
+          )}
         </ContextMenuContent>
       </ContextMenu>
+      {props.properties && (
+        <PropertiesDialog
+          path={propertiesPath}
+          properties={props.properties}
+          onClose={() => setPropertiesPath(null)}
+        />
+      )}
     </div>
   );
   // existing code
