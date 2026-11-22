@@ -96,6 +96,7 @@ export function PropertiesDialog({
               )}
               <Entry label="Size">
                 <span title={`${exact.format(info.size)} bytes`}>
+                  {info.contains?.incomplete && 'at least '}
                   {size(info.size)}
                 </span>
                 {info.allocated < info.size * 0.9 && (
@@ -111,6 +112,12 @@ export function PropertiesDialog({
                   {info.contains.files === 1 ? 'file' : 'files'},{' '}
                   {exact.format(info.contains.folders)}{' '}
                   {info.contains.folders === 1 ? 'folder' : 'folders'}
+                  {info.contains.incomplete && (
+                    <p className="text-xs text-muted-foreground">
+                      Some folders inside cannot be read by Hyparvisor, so there
+                      may be more.
+                    </p>
+                  )}
                 </Entry>
               )}
             </Group>
