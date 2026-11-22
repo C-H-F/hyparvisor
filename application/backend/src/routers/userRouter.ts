@@ -6,6 +6,7 @@ import z from 'zod';
 import { db } from '../database/drizzle.js';
 import { fetchUserFromSession } from '../trpcUtils.js';
 import { TRPCError } from '@trpc/server';
+import { loginThrottle, waitText } from '../loginThrottle.js';
 import { and, desc, eq, lt, ne } from 'drizzle-orm';
 
 export async function getSessionTimeout() {
@@ -51,7 +52,15 @@ export const userRouter = trpc.router({
       })
     )
     .output(z.string())
-    .mutation(async function ({ input }) {
+    .mutation(async function ({ input, ctx }) {
+      // Unknown users are slowed down the same way, so the delay does not
+      // tell which users exist.
+      const wait = loginThrottle.wait(input.email, ctx.address);
+      if (wait > 0)
+        throw new TRPCError({
+          message: `Too many failed logins. Try again in ${waitText(wait)}.`,
+          code: 'TOO_MANY_REQUESTS',
+        });
       const user = db
         .select()
         .from(users)
@@ -64,11 +73,14 @@ export const userRouter = trpc.router({
           user.password,
           'argon2id'
         ))
-      )
+      ) {
+        loginThrottle.fail(input.email, ctx.address);
         throw new TRPCError({
           message: 'Invalid username or password',
           code: 'UNAUTHORIZED',
         });
+      }
+      loginThrottle.succeed(input.email, ctx.address);
       if (input.newPassword === input.password)
         throw new TRPCError({
           message: 'New password must not match the previous one.',
