@@ -405,8 +405,11 @@ async function spawnForJson(cmds: string[]) {
   }
 }
 
+// network.sh changes the files of systemd-networkd and interfaces as root.
+const NETWORK_SCRIPT = '/usr/lib/hyparvisor/scripts/network.sh';
+
 async function rootWrite(filePath: string, content: string) {
-  const proc = Bun.spawn(['sudo', 'tee', filePath], {
+  const proc = Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'write', filePath], {
     stdin: 'pipe',
     stdout: 'ignore',
     stderr: 'pipe',
@@ -422,7 +425,7 @@ async function rootWrite(filePath: string, content: string) {
 }
 
 async function rootUnlink(filePath: string) {
-  await Bun.spawn(['sudo', 'rm', '-f', filePath]).exited;
+  await Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'remove', filePath]).exited;
 }
 function bridgeNameForIface(iface: string) {
   return 'br-' + iface;
@@ -523,7 +526,6 @@ export async function createSwitchForInterface(
   const macAddress = ifaceInfo.address ?? '';
 
   const nwStatus = await spawnForJson([
-    'sudo',
     'networkctl',
     'status',
     iface,
@@ -592,7 +594,7 @@ IPv6AcceptRA=no`
 
     {
       // Shut down interface.
-      const proc = Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'down'], {
+      const proc = Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'link', iface, 'down'], {
         stderr: 'pipe',
       });
       if ((await proc.exited) !== 0) {
@@ -603,7 +605,7 @@ IPv6AcceptRA=no`
     interfaceDown = true;
 
     {
-      const proc = Bun.spawn(['sudo', 'ip', 'addr', 'flush', 'dev', iface], {
+      const proc = Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'flush', iface], {
         stderr: 'pipe',
       });
       if ((await proc.exited) !== 0)
@@ -613,7 +615,7 @@ IPv6AcceptRA=no`
     }
 
     {
-      const proc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
+      const proc = Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'reload'], {
         stderr: 'pipe',
       });
       if ((await proc.exited) !== 0) {
@@ -674,7 +676,7 @@ IPv6AcceptRA=no`
 
     await rootWrite(bridgeConfigPath, bridgeConfig);
 
-    const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
+    const reloadProc = Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'reload'], {
       stderr: 'pipe',
     });
     if ((await reloadProc.exited) !== 0) {
@@ -728,39 +730,12 @@ IPv6AcceptRA=no`
           dest: string,
           sourceIsContent?: boolean
         ) => {
-          if (sourceIsContent) {
-            await rootWrite(dest, source);
-          } else {
-            // Copy file (preserves original in /run just in case it fails midway)
-            const cpProc = Bun.spawn(['sudo', 'cp', source, dest], {
-              stderr: 'pipe',
-            });
-            if ((await cpProc.exited) !== 0) {
-              throw new Error(
-                `Copy failed: ${await new Response(cpProc.stderr).text()}`
-              );
-            }
-          }
-
-          // Enforce strict root ownership (prevents privilege escalation)
-          const chownProc = Bun.spawn(['sudo', 'chown', 'root:root', dest], {
-            stderr: 'pipe',
-          });
-          if ((await chownProc.exited) !== 0) {
-            throw new Error(
-              `Chown failed: ${await new Response(chownProc.stderr).text()}`
-            );
-          }
-
-          // Enforce strict permissions (644) so only root can modify
-          const chmodProc = Bun.spawn(['sudo', 'chmod', '644', dest], {
-            stderr: 'pipe',
-          });
-          if ((await chmodProc.exited) !== 0) {
-            throw new Error(
-              `Chmod failed: ${await new Response(chmodProc.stderr).text()}`
-            );
-          }
+          // The copy in /run stays until the new file is complete.
+          // network.sh writes it owned by root with mode 644.
+          await rootWrite(
+            dest,
+            sourceIsContent ? source : await readFile(source, 'utf-8')
+          );
         };
 
         try {
@@ -824,11 +799,11 @@ export async function rollbackSwitchForInterface(
 
   if (!options?.doNotPutBackUp)
     try {
-      await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, 'up']).exited;
+      await Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'link', iface, 'up']).exited;
     } catch {}
 
   // Reload networkctl to restore original routing
-  await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
+  await Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'reload']).exited;
 }
 
 export async function persistSwitchForInterface(iface: string) {
@@ -890,7 +865,7 @@ export async function removeSwitchForInterface(
     // Shut down bridge interface
     if (bridgeHasBeenUp) {
       const proc = Bun.spawn(
-        ['sudo', 'ip', 'link', 'set', bridgeName, 'down'],
+        ['sudo', '-n', NETWORK_SCRIPT, 'link', bridgeName, 'down'],
         { stderr: 'pipe' }
       );
       if ((await proc.exited) !== 0) {
@@ -903,7 +878,7 @@ export async function removeSwitchForInterface(
 
     // Reload networkctl to restore original configuration
     {
-      const reloadProc = Bun.spawn(['sudo', 'networkctl', 'reload'], {
+      const reloadProc = Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'reload'], {
         stderr: 'pipe',
       });
       if ((await reloadProc.exited) !== 0) {
@@ -919,7 +894,7 @@ export async function removeSwitchForInterface(
     // reconfigure takes too long or has a minor warning.
     {
       const proc = await Bun.spawn(
-        ['sudo', 'networkctl', 'reconfigure', iface],
+        ['sudo', '-n', NETWORK_SCRIPT, 'reconfigure', iface],
         {
           stderr: 'pipe',
         }
@@ -1154,9 +1129,9 @@ export async function setInterfacePower(iface: string, power: 'up' | 'down') {
     );
     fileChanged = true;
   }
-  await Bun.spawn(['sudo', 'ip', 'link', 'set', iface, power]).exited;
+  await Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'link', iface, power]).exited;
   if (fileChanged) {
-    await Bun.spawn(['sudo', 'networkctl', 'reload']).exited;
+    await Bun.spawn(['sudo', '-n', NETWORK_SCRIPT, 'reload']).exited;
 
     console.log(
       `[NetworkManager] Power state for ${iface} set to ${power} (configs updated).`
