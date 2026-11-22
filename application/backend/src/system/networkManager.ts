@@ -114,6 +114,19 @@ export async function listNetworkInterfaces() {
 export async function createSwitch(bridgeName: string) {
   validateNetworkInterfaceName(bridgeName);
 
+  // A new switch starts without a port for the host (see switchPorts.ts),
+  // an existing one is left as it is.
+  const exists =
+    (await Bun.spawn(
+      [
+        'sudo',
+        '/usr/bin/ovs-vsctl',
+        `--timeout=${ovsVsctlTimeout}`,
+        'br-exists',
+        bridgeName,
+      ],
+      { stdout: 'ignore', stderr: 'ignore' }
+    ).exited) === 0;
   const proc = Bun.spawn(
     [
       'sudo',
@@ -123,6 +136,15 @@ export async function createSwitch(bridgeName: string) {
       '--may-exist',
       'add-br',
       bridgeName,
+      ...(exists
+        ? []
+        : [
+            '--',
+            'set',
+            'bridge',
+            bridgeName,
+            'external_ids:hyparvisor-host=removed',
+          ]),
     ],
     {
       stderr: 'pipe',

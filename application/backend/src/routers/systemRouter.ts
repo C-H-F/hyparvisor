@@ -59,6 +59,18 @@ import {
   setInterfacePower,
   zNetworkInterfaceInfo,
 } from '../system/networkManager.js';
+import {
+  addHostPort,
+  ConfirmationRequired,
+  keepChange,
+  listPendingChanges,
+  listSwitchPorts,
+  pendingChange,
+  removeHostPort,
+  removeLink,
+  setPortEnabled,
+  switchInfo,
+} from '../system/switchPorts.js';
 import { db } from '../database/drizzle.js';
 import { temporaries } from '../database/schema.js';
 import { eq } from 'drizzle-orm';
@@ -1524,6 +1536,149 @@ export const systemRouter = trpc.router({
       return await listSwitches();
     }),
   //#endregion listSwitches
+  //#region listSwitchPorts
+  listSwitchPorts: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/network/listSwitchPorts',
+        tags: ['network'],
+        summary:
+          'Lists the switches with their ports: host, network cards, links and VMs, enabled or disabled.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(z.array(switchInfo))
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await listSwitchPorts();
+    }),
+  //#endregion listSwitchPorts
+  //#region setSwitchPortEnabled
+  setSwitchPortEnabled: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/setSwitchPortEnabled',
+        tags: ['network'],
+        summary:
+          'Enables or disables a port. A port the host depends on needs confirmed, and is enabled again after two minutes unless the change is kept.',
+        protect: true,
+      },
+    })
+    .input(
+      z.object({
+        bridge: z.string(),
+        port: z.string(),
+        enabled: z.boolean(),
+        confirmed: z.boolean().default(false),
+      })
+    )
+    .output(pendingChange.nullable())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await portChange(() =>
+        setPortEnabled(input.bridge, input.port, input.enabled, input.confirmed)
+      );
+    }),
+  //#endregion setSwitchPortEnabled
+  //#region addSwitchHostPort
+  addSwitchHostPort: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/addSwitchHostPort',
+        tags: ['network'],
+        summary: 'Connects the host to a switch again.',
+        protect: true,
+      },
+    })
+    .input(z.object({ bridge: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await portChange(() => addHostPort(input.bridge));
+    }),
+  //#endregion addSwitchHostPort
+  //#region removeSwitchHostPort
+  removeSwitchHostPort: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/removeSwitchHostPort',
+        tags: ['network'],
+        summary:
+          'Disconnects the host from a switch. Like disabling, a port the host depends on needs confirmed.',
+        protect: true,
+      },
+    })
+    .input(
+      z.object({ bridge: z.string(), confirmed: z.boolean().default(false) })
+    )
+    .output(pendingChange.nullable())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return await portChange(() =>
+        removeHostPort(input.bridge, input.confirmed)
+      );
+    }),
+  //#endregion removeSwitchHostPort
+  //#region removeSwitchLink
+  removeSwitchLink: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/removeSwitchLink',
+        tags: ['network'],
+        summary:
+          'Removes a link between two switches for good, enabled or disabled.',
+        protect: true,
+      },
+    })
+    .input(z.object({ bridge: z.string(), other: z.string() }))
+    .output(z.void())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      await portChange(() => removeLink(input.bridge, input.other));
+    }),
+  //#endregion removeSwitchLink
+  //#region listPendingSwitchChanges
+  listPendingSwitchChanges: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/network/listPendingSwitchChanges',
+        tags: ['network'],
+        summary: 'Port changes that are taken back unless they are kept.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(z.array(pendingChange))
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return listPendingChanges();
+    }),
+  //#endregion listPendingSwitchChanges
+  //#region keepSwitchChange
+  keepSwitchChange: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/network/keepSwitchChange',
+        tags: ['network'],
+        summary: 'Keeps a port change that would be taken back otherwise.',
+        protect: true,
+      },
+    })
+    .input(z.object({ id: z.string() }))
+    .output(z.boolean())
+    .mutation(async function ({ input, ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return keepChange(input.id);
+    }),
+  //#endregion keepSwitchChange
   //#region setInterfacePower
   setInterfacePower: trpc.procedure
     .meta({
@@ -1733,4 +1888,22 @@ export async function ensureRepoConfigured(onData?: (chunk: string) => void) {
   if (proc.exitCode === 0) return true;
   if (proc.exitCode === 2) return false;
   throw new Error(`Failed to configure pacman repository! (${proc.exitCode})`);
+}
+
+// Port changes report their reason to the frontend, a needed confirmation
+// as PRECONDITION_FAILED.
+async function portChange<T>(action: () => Promise<T>) {
+  try {
+    return await action();
+  } catch (exc) {
+    if (exc instanceof TRPCError) throw exc;
+    throw new TRPCError({
+      code:
+        exc instanceof ConfirmationRequired
+          ? 'PRECONDITION_FAILED'
+          : 'BAD_REQUEST',
+      message: exc instanceof Error ? exc.message : String(exc),
+      cause: exc,
+    });
+  }
 }
