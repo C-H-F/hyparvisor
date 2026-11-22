@@ -1,8 +1,7 @@
-import { hostStatus, useHostMessages } from '@/lib/host-status';
-import { client } from '@/trpc-client';
+import { hostStatus, useHostMessages, useHostname } from '@/lib/host-status';
 import { LifeBuoy, PackageOpen, Power, RotateCcw } from 'lucide-react';
 import { useBootState } from '@/lib/boot-state';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import PowerDialog, { type PowerAction } from './power-dialog';
 import './host-panel.css';
@@ -12,15 +11,8 @@ import './host-panel.css';
 export default function HostPanel() {
   const messages = useHostMessages();
   const status = hostStatus(messages);
-  const [hostname, setHostname] = useState<string | null>(null);
+  const hostname = useHostname();
   const [powerAction, setPowerAction] = useState<PowerAction | null>(null);
-
-  useEffect(() => {
-    client.system.getHostInfo
-      .query()
-      .then((x) => setHostname(x.hostname))
-      .catch(() => {});
-  }, []);
 
   const errors = messages?.filter((x) => x.severity === 'error') ?? [];
   const statusText =

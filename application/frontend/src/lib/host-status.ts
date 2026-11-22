@@ -25,6 +25,10 @@ type HostStore = {
   updates: UpdatePackage[] | null;
   updatesAt: number;
   checkingUpdates: boolean;
+  hostname: string | null;
+  // Loads the host name once; renaming the host sets it.
+  loadHostname: () => void;
+  setHostname: (hostname: string) => void;
   // Loads the messages unless they are younger than maxAge.
   loadMessages: (maxAge?: number) => Promise<void>;
   // Asks the package manager for updates and refreshes the messages, so the
@@ -34,6 +38,7 @@ type HostStore = {
 
 let pendingMessages: Promise<void> | null = null;
 let pendingUpdates: Promise<void> | null = null;
+let pendingHostname: Promise<void> | null = null;
 
 // One store for all components, so the header, the host panel and the pages
 // show the same state and share their requests.
@@ -43,6 +48,18 @@ export const useHostStore = create<HostStore>()((set, get) => ({
   updates: null,
   updatesAt: 0,
   checkingUpdates: false,
+  hostname: null,
+  loadHostname: () => {
+    if (get().hostname !== null || pendingHostname) return;
+    pendingHostname = client.system.getHostInfo
+      .query()
+      .then((x) => set({ hostname: x.hostname }))
+      .catch(() => {})
+      .finally(() => {
+        pendingHostname = null;
+      });
+  },
+  setHostname: (hostname) => set({ hostname }),
   loadMessages: (maxAge = MESSAGES_MAX_AGE) => {
     if (pendingMessages) return pendingMessages;
     if (get().messages && Date.now() - get().messagesAt < maxAge)
@@ -116,6 +133,14 @@ export function useUpdates() {
     if (!updates || Date.now() - updatesAt > REFRESH_INTERVAL) check();
   }, []);
   return { packages, checking, check };
+}
+
+export function useHostname() {
+  const hostname = useHostStore((x) => x.hostname);
+  useEffect(() => {
+    useHostStore.getState().loadHostname();
+  }, []);
+  return hostname;
 }
 
 export function hostStatus(messages: HostMessage[] | null): HostStatus | null {
