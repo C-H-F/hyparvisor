@@ -1,7 +1,10 @@
 # System and package management
 # TODO: Limit access to pacman and systemctl
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/pacman *
-hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/manage-repo.sh
+# Features: features.sh builds them as root-controlled packages and only
+# installs or removes packages named hyparvisor-feature-*.
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/features.sh install *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/features.sh remove *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/bin/systemctl *
 
 # Network daemons and tools
