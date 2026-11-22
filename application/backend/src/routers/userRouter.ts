@@ -8,7 +8,7 @@ import { fetchUserFromSession } from '../trpcUtils.js';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, lt, ne } from 'drizzle-orm';
 
-async function getSessionTimeout() {
+export async function getSessionTimeout() {
   const sessionTimeout = +(
     db
       .select({ value: keyValues.value })

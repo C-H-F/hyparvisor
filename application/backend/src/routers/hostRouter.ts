@@ -2,7 +2,8 @@ import { trpc } from '../trpc.js';
 import { z } from 'zod';
 import { fetchUserFromSession, requireAdministrator } from '../trpcUtils.js';
 import { db } from '../database/drizzle.js';
-import { sessions, users } from '../database/schema.js';
+import { keyValues, sessions, users } from '../database/schema.js';
+import { getSessionTimeout } from './userRouter.js';
 import { and, gt, lte, sql } from 'drizzle-orm';
 import {
   getHostAbout,
@@ -10,6 +11,10 @@ import {
   hostAbout,
   recoverySummary,
 } from '../system/hostOverview.js';
+
+// Limits of the session length, in milliseconds.
+const MIN_SESSION = 15 * 60 * 1000;
+const MAX_SESSION = 30 * 24 * 60 * 60 * 1000;
 
 const userSummary = z.object({
   email: z.string(),
@@ -116,4 +121,53 @@ export const hostRouter = trpc.router({
       }));
     }),
   //#endregion listUsers
+  //#region getSessionLength
+  getSessionLength: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/host/getSessionLength',
+        tags: ['host'],
+        summary: 'How long a session lasts after a login or an extension.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(z.object({ length: z.number(), min: z.number(), max: z.number() }))
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return {
+        length: await getSessionTimeout(),
+        min: MIN_SESSION,
+        max: MAX_SESSION,
+      };
+    }),
+  //#endregion getSessionLength
+  //#region setSessionLength
+  setSessionLength: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/host/setSessionLength',
+        tags: ['host'],
+        summary:
+          'Sets how long sessions last, in milliseconds. Applies from the next login or extension.',
+        protect: true,
+      },
+    })
+    .input(
+      z.object({ length: z.number().int().min(MIN_SESSION).max(MAX_SESSION) })
+    )
+    .output(z.void())
+    .mutation(async function ({ ctx, input }) {
+      await requireAdministrator(ctx.session);
+      db.insert(keyValues)
+        .values({ key: 'session_timeout', value: String(input.length) })
+        .onConflictDoUpdate({
+          target: keyValues.key,
+          set: { value: String(input.length) },
+        })
+        .run();
+    }),
+  //#endregion setSessionLength
 });
