@@ -13,8 +13,16 @@ import {
   HardDriveIcon,
   LayoutGrid,
   LayoutList,
+  Loader2,
   RefreshCw,
 } from 'lucide-react';
+import {
+  freeName,
+  joinPath,
+  splitPath,
+  useFileClipboard,
+} from '@/lib/file-clipboard';
+import { useToast } from '../shadcn/ui/use-toast';
 import { Input } from '../shadcn/ui/input';
 import { Button } from '../shadcn/ui/button';
 import { Toggle } from '../shadcn/ui/toggle';
@@ -59,6 +67,7 @@ type RmFunc = (path: string) => Promise<void>;
 type MkdirFunc = (path: string) => Promise<void>;
 type MkQcow2Func = (path: string, size: number) => Promise<void>;
 type MvFunc = (src: string, dst: string) => Promise<void>;
+type CpFunc = (src: string, dst: string) => Promise<void>;
 type TouchFunc = (path: string) => Promise<void>;
 type DownloadFunc = (url: string, dst: string) => void;
 type Layout = 'icon' | 'detail';
@@ -75,6 +84,7 @@ export default function FileBrowser(props: {
   ls: LsFunc;
   rm?: RmFunc;
   mv?: MvFunc;
+  cp?: CpFunc;
   mkdir?: MkdirFunc;
   touch?: TouchFunc;
   mkQcow2?: MkQcow2Func | null;
@@ -91,6 +101,16 @@ export default function FileBrowser(props: {
   const [fsEntries, setFsEntries] = useState<FsEntry[]>([]);
   const [fsDummy, setFsDummy] = useState<FsDummy | null>(null);
   const [selection, setSelection] = useState<number[]>([]);
+  const { clipboard, set: setClipboard } = useFileClipboard();
+  const [pasting, setPasting] = useState(false);
+  const { toast } = useToast();
+  const showError = (title: string, exc: unknown) =>
+    toast({
+      variant: 'destructive',
+      title,
+      description: (exc as { message?: string })?.message ?? String(exc),
+      duration: 10000,
+    });
   const pushPath = function (newPath: string) {
     if (newPath == '') newPath = '/';
     setBack([...back, path]);
@@ -125,6 +145,75 @@ export default function FileBrowser(props: {
     if (fsEntries.length <= max) return;
     props.onSelect(selection.map((x) => fsEntries[x]));
   }, [selection, path, fsEntries]);
+
+  const fullPath = (entry: FsEntry) => joinPath(entry.dir, entry.name);
+  // The entries a menu acts on: the selection if the entry is part of it,
+  // otherwise the entry alone.
+  const targetsOf = (index: number) =>
+    selection.includes(index)
+      ? selection.map((x) => fsEntries[x]).filter(Boolean)
+      : [fsEntries[index]];
+  const cut = (entries: FsEntry[]) =>
+    props.mv && setClipboard({ mode: 'cut', paths: entries.map(fullPath) });
+  const copy = (entries: FsEntry[]) =>
+    props.cp && setClipboard({ mode: 'copy', paths: entries.map(fullPath) });
+  const canPaste =
+    !!clipboard &&
+    !pasting &&
+    !!(clipboard.mode === 'cut' ? props.mv : props.cp);
+
+  // Copies or moves the clipboard into the folder. Names that are taken get
+  // a number, so nothing is overwritten.
+  async function paste(target: string) {
+    if (!clipboard || !canPaste) return;
+    setPasting(true);
+    try {
+      const listing = target === path ? fsEntries : await props.ls(target);
+      const taken = new Set(listing.map((x) => x.name));
+      for (const source of clipboard.paths) {
+        const { dir, name } = splitPath(source);
+        if (clipboard.mode === 'cut' && dir === target) continue;
+        const isFolder =
+          listing.find((x) => x.name === name)?.type === 'dir' ||
+          fsEntries.find((x) => fullPath(x) === source)?.type === 'dir';
+        const free = freeName(
+          name,
+          taken,
+          clipboard.mode === 'copy' ? 'copy' : '',
+          isFolder
+        );
+        taken.add(free);
+        try {
+          if (clipboard.mode === 'cut')
+            await props.mv!(source, joinPath(target, free));
+          else await props.cp!(source, joinPath(target, free));
+        } catch (exc) {
+          showError(
+            `Could not ${clipboard.mode === 'cut' ? 'move' : 'copy'} ${name}`,
+            exc
+          );
+        }
+      }
+      // A cut file is only in one place afterwards.
+      if (clipboard.mode === 'cut') setClipboard(null);
+    } finally {
+      setPasting(false);
+      await refreshPath();
+    }
+  }
+
+  // Ctrl+X, Ctrl+C and Ctrl+V while the file browser has the focus.
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (!(event.ctrlKey || event.metaKey) || fsDummy) return;
+    if ((event.target as HTMLElement).tagName === 'INPUT') return;
+    const selected = selection.map((x) => fsEntries[x]).filter(Boolean);
+    const key = event.key.toLowerCase();
+    if (key === 'x' && selected.length) cut(selected);
+    else if (key === 'c' && selected.length) copy(selected);
+    else if (key === 'v') paste(path);
+    else return;
+    event.preventDefault();
+  }
 
   async function focusInputRef(input: HTMLInputElement) {
     if (!input || input === document.activeElement) return;
@@ -208,6 +297,15 @@ export default function FileBrowser(props: {
         >
           <RefreshCw />
         </Button>
+        {pasting && (
+          <span
+            className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground"
+            role="status"
+          >
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {clipboard?.mode === 'cut' ? 'Moving…' : 'Copying…'}
+          </span>
+        )}
         <Input
           type="text"
           value={path}
@@ -242,6 +340,8 @@ export default function FileBrowser(props: {
       <ContextMenu key="contextMenu/root">
         <ContextMenuTrigger className="flex-shrink overflow-auto">
           <div
+            tabIndex={0}
+            onKeyDown={onKeyDown}
             onClick={() => {
               setSelection([]);
             }}
@@ -297,6 +397,10 @@ export default function FileBrowser(props: {
                         className={[
                           'fsEntry',
                           selection.indexOf(index) >= 0 ? 'selected' : '',
+                          clipboard?.mode === 'cut' &&
+                          clipboard.paths.includes(fullPath(entry))
+                            ? 'opacity-50'
+                            : '',
                         ].join(' ')}
                       >
                         {getFsTypeIcon(entry)}
@@ -332,8 +436,24 @@ export default function FileBrowser(props: {
                       </div>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
-                      <ContextMenuItem>Cut</ContextMenuItem>
-                      <ContextMenuItem>Copy</ContextMenuItem>
+                      {props.mv && (
+                        <ContextMenuItem onClick={() => cut(targetsOf(index))}>
+                          Cut
+                        </ContextMenuItem>
+                      )}
+                      {props.cp && (
+                        <ContextMenuItem onClick={() => copy(targetsOf(index))}>
+                          Copy
+                        </ContextMenuItem>
+                      )}
+                      {entry.type === 'dir' && (props.mv || props.cp) && (
+                        <ContextMenuItem
+                          disabled={!canPaste}
+                          onClick={() => paste(fullPath(entry))}
+                        >
+                          Paste into folder
+                        </ContextMenuItem>
+                      )}
                       {props.rm ? (
                         <ContextMenuItem
                           onClick={async () => {
@@ -347,7 +467,14 @@ export default function FileBrowser(props: {
                               )
                             )
                               return;
-                            await props.rm(entry.dir + '/' + entry.name);
+                            try {
+                              await props.rm(entry.dir + '/' + entry.name);
+                            } catch (exc) {
+                              showError(
+                                `Could not delete ${entry.alias ?? entry.name}`,
+                                exc
+                              );
+                            }
                             refreshPath();
                           }}
                         >
@@ -366,10 +493,17 @@ export default function FileBrowser(props: {
                               ...entry,
                               apply: async (name) => {
                                 if (!props.mv) return;
-                                await props.mv(
-                                  entry.dir + '/' + entry.name,
-                                  entry.dir + '/' + name
-                                );
+                                try {
+                                  await props.mv(
+                                    entry.dir + '/' + entry.name,
+                                    entry.dir + '/' + name
+                                  );
+                                } catch (exc) {
+                                  showError(
+                                    `Could not rename ${entry.name}`,
+                                    exc
+                                  );
+                                }
                                 await refreshPath();
                               },
                             });
@@ -422,6 +556,13 @@ export default function FileBrowser(props: {
           >
             Refresh
           </ContextMenuItem>
+          {(props.mv || props.cp) && (
+            <ContextMenuItem disabled={!canPaste} onClick={() => paste(path)}>
+              {clipboard && clipboard.paths.length > 1
+                ? `Paste ${clipboard.paths.length} items`
+                : 'Paste'}
+            </ContextMenuItem>
+          )}
           <ContextMenuSub>
             <ContextMenuSubTrigger>New</ContextMenuSubTrigger>
             <ContextMenuSubContent>

@@ -27,6 +27,9 @@ export async function mkdir(path: string) {
 export async function mv(src: string, dst: string) {
   await client.file.mv.mutate({ source: src, destination: dst });
 }
+export async function cp(src: string, dst: string) {
+  await client.file.cp.mutate({ source: src, destination: dst });
+}
 export async function touch(path: string) {
   await client.file.touch.mutate({ path });
 }
@@ -89,6 +92,7 @@ export default function Storage() {
           ls={ls}
           rm={rm}
           mv={mv}
+          cp={cp}
           touch={touch}
           mkdir={(path: string) => mkdir(path)}
           mkQcow2={mkQcow2Fnc}
