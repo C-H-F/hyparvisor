@@ -285,3 +285,87 @@ a.host-head__todo-item:hover::before {
     min-height: 0;
   }
 }
+
+/* A tile of one measurement: a band in its color on top. */
+.dash-metric {
+  border-top: 3px solid var(--m);
+}
+.dash-metric__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.dash-metric__sign {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 30px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: color-mix(in srgb, var(--m) 16%, transparent);
+  color: var(--m-ink);
+}
+.dash-big {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--m-ink);
+}
+.dash-big small {
+  margin-left: 3px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--dash-mute);
+}
+.dash-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.dash-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--dash-soft);
+}
+.dash-bar > span {
+  display: block;
+  height: 100%;
+}
+.dash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--dash-mute);
+}
+.dash-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.dash-threads {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 30px;
+}
+.dash-threads span {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: var(--cpu);
+  opacity: 0.8;
+  min-height: 2px;
+}
