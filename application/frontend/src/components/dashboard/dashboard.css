@@ -525,3 +525,18 @@ a.host-head__todo-item:hover::before {
     display: flex;
   }
 }
+.dash-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.dash-feed > li {
+  display: grid;
+  grid-template-columns: 44px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}

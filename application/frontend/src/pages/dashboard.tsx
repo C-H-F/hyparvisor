@@ -13,6 +13,10 @@ import { HostHead } from '@/components/dashboard/host-head';
 import { CpuTile, MemoryTile } from '@/components/dashboard/cpu-memory';
 import { DisksTile, NetworkTile } from '@/components/dashboard/network-disks';
 import { PinnedVms } from '@/components/dashboard/pinned-vms';
+import {
+  AllocationTile,
+  TodayTile,
+} from '@/components/dashboard/allocation-today';
 import { useHostMetrics } from '@/lib/host-metrics';
 import '@/components/dashboard/dashboard.css';
 
@@ -55,6 +59,8 @@ export default function Dashboard() {
           <NetworkTile metrics={metrics} />
           <DisksTile metrics={metrics} />
           <PinnedVms />
+          <AllocationTile metrics={metrics} />
+          <TodayTile />
         </div>
       </div>
     </StandardLayout>
