@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   lastSystemUpgrade,
   packageVersion,
+  parseOsRelease,
   snapshotIds,
 } from './hostOverview.js';
 
@@ -32,5 +33,14 @@ describe('hostOverview', () => {
       '0.1.r42.g1234567-1'
     );
     expect(packageVersion('')).toBe(null);
+  });
+
+  test('reads /etc/os-release', () => {
+    expect(
+      parseOsRelease(
+        'NAME="Arch Linux"\nPRETTY_NAME="Arch Linux"\nID=arch\nANSI_COLOR="38;2;23;147;209"\n'
+      )
+    ).toEqual({ id: 'arch', name: 'Arch Linux' });
+    expect(parseOsRelease('')).toEqual({ id: 'linux', name: 'Linux' });
   });
 });

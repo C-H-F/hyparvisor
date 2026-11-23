@@ -77,10 +77,31 @@ export const program = z.object({
   without: z.string(),
 });
 
+export const osRelease = z.object({
+  // "arch", "debian", … as in /etc/os-release.
+  id: z.string(),
+  name: z.string(),
+});
+export type OsRelease = z.infer<typeof osRelease>;
+
+// ID and PRETTY_NAME (else NAME) of /etc/os-release.
+export function parseOsRelease(text: string): OsRelease {
+  const values = new Map<string, string>();
+  for (const line of text.split('\n')) {
+    const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
+    if (match) values.set(match[1], match[2].replace(/^(["'])(.*)\1$/, '$2'));
+  }
+  return {
+    id: values.get('ID') || 'linux',
+    name: values.get('PRETTY_NAME') || values.get('NAME') || 'Linux',
+  };
+}
+
 export const hostAbout = z.object({
   // Version of the Hyparvisor package, null if it is not installed as one.
   version: z.string().nullable(),
   kernel: z.string(),
+  os: osRelease,
   // In milliseconds.
   bootTime: z.number(),
   cpuModel: z.string(),
@@ -138,6 +159,11 @@ export async function getHostAbout(): Promise<HostAbout> {
   return {
     version,
     kernel: os.release(),
+    os: parseOsRelease(
+      await readFile('/etc/os-release', 'utf8').catch(() =>
+        readFile('/usr/lib/os-release', 'utf8').catch(() => '')
+      )
+    ),
     bootTime: Date.now() - os.uptime() * 1000,
     cpuModel: cpus[0]?.model.trim() ?? 'Unknown',
     cpuCount: cpus.length,
