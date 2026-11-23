@@ -33,10 +33,14 @@ import jwt from 'jsonwebtoken';
 import { vncTarget, withVncListen } from '../system/vncListen.js';
 import { getVncListen } from '../system/vncSettings.js';
 import {
+  allocation,
+  getAllocation,
+  listEvents,
   listPinnedVms,
   pin,
   pinnedVm,
   setPin,
+  vmEvent,
 } from '../system/vmOverview.js';
 import { getVmMetrics, vmSample } from '../system/vmMetrics.js';
 import { backupInfo, backupToken, getBackupInfo } from '../system/vmBackup.js';
@@ -841,6 +845,43 @@ export const vmRouter = trpc.router({
       return getVmMetrics(names, input.since);
     }),
   //#endregion getMetricsHistory
+  //#region getAllocation
+  getAllocation: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getAllocation',
+        tags: ['vm'],
+        summary: 'The vCPUs and memory given to the running and paused VMs.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(allocation)
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getAllocation();
+    }),
+  //#endregion getAllocation
+  //#region listEvents
+  listEvents: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/listEvents',
+        tags: ['vm'],
+        summary:
+          'What happened to the VMs since a time: started, stopped, paused and backed up. Newest first, at most 50.',
+        protect: true,
+      },
+    })
+    .input(z.object({ since: z.number() }))
+    .output(vmEvent.array())
+    .query(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      return listEvents(input.since);
+    }),
+  //#endregion listEvents
   //#region isKvmAvailable
   isKvmAvailable: trpc.procedure
     .meta({

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { writeFile } from 'node:fs/promises';
 import { withFile } from 'tmp-promise';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import { db } from '../database/drizzle.js';
 import { domainActions } from '../database/schema.js';
 import { readVmDefinition, vmState, writeVmDefinition } from '../models/vm.js';
@@ -126,4 +126,70 @@ export async function setPin(vm: string, value: Pin | null) {
     await writeFile(path, changed);
     await execFileAsync('virsh', ['define', '--file', path]);
   });
+}
+
+export const allocation = z.object({
+  // Of the running VMs.
+  vcpus: z.number(),
+  // Bytes.
+  memory: z.number(),
+  running: z.number(),
+});
+
+// What the running VMs were given: vCPUs and memory, to see whether
+// another VM fits.
+export async function getAllocation() {
+  let vcpus = 0;
+  let memory = 0;
+  let running = 0;
+  for (const vm of await listAllVirtualMachines()) {
+    if (vm.state !== 'running' && vm.state !== 'paused') continue;
+    const definition = readVmDefinition(await inactiveXml(vm.name));
+    vcpus += definition.vcpuCount;
+    memory += definition.memory;
+    running++;
+  }
+  return { vcpus, memory, running };
+}
+
+export const vmEvent = z.object({
+  time: z.number(),
+  vm: z.string(),
+  // "running", "shut off", "paused" or "backup".
+  action: z.string(),
+  // Bytes of a backup.
+  value: z.number(),
+  osId: z.string().nullable(),
+});
+
+const EVENT_ACTIONS = ['running', 'shut off', 'paused', 'backup'];
+
+// What happened to the VMs since a time, newest first.
+export async function listEvents(since: number, limit = 50) {
+  const rows = db
+    .select()
+    .from(domainActions)
+    .where(
+      and(
+        gt(domainActions.timestamp, new Date(since)),
+        inArray(domainActions.action, EVENT_ACTIONS)
+      )
+    )
+    .orderBy(desc(domainActions.timestamp))
+    .limit(limit)
+    .all();
+  const osIds = new Map<string, string | null>();
+  for (const row of rows) {
+    const name = row.domain ?? '';
+    if (osIds.has(name)) continue;
+    const xml = await inactiveXml(name).catch(() => null);
+    osIds.set(name, xml ? readVmDefinition(xml).osId ?? null : null);
+  }
+  return rows.map((row) => ({
+    time: row.timestamp?.getTime() ?? 0,
+    vm: row.domain ?? '',
+    action: row.action ?? '',
+    value: row.value,
+    osId: osIds.get(row.domain ?? '') ?? null,
+  }));
 }
