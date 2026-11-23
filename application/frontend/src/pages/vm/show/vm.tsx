@@ -56,6 +56,7 @@ import { ScreenPreview } from './screen-preview';
 import { useToast } from '@/components/shadcn/ui/use-toast';
 import { Toggle } from '@/components/shadcn/ui/toggle';
 import { BackupDialog } from '@/components/backup-dialog';
+import { PinMenu, type PinLevel } from '@/components/pin-menu';
 import {
   useCommandAvailable,
   VmFeatureBanner,
@@ -221,6 +222,20 @@ export default function ShowVm() {
         <Button variant="link" onClick={() => setBackup(true)}>
           Backup
         </Button>
+
+        {rawId && definition && (
+          <PinMenu
+            name={id}
+            pin={
+              definition.pin === 'pinned' || definition.pin === 'important'
+                ? (definition.pin as PinLevel)
+                : null
+            }
+            onChange={(pin) =>
+              setDefinition({ ...definition, pin: pin ?? undefined })
+            }
+          />
+        )}
       </div>
       {backup && <BackupDialog name={id} onClose={() => setBackup(false)} />}
 
