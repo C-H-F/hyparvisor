@@ -11,7 +11,7 @@ import { Input } from '@/components/shadcn/ui/input';
 import { Label } from '@/components/shadcn/ui/label';
 import { client } from '@/trpc-client';
 import { AlertTriangle, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // retry and restore repair the main system while running from a boot
 // snapshot, both reboot afterwards.
@@ -20,6 +20,10 @@ export type PowerAction = 'reboot' | 'poweroff' | 'retry' | 'restore';
 type Phase = 'confirm' | 'sending' | 'restarting' | 'off' | 'error';
 
 const POLL_INTERVAL = 3000;
+// A host in the middle of restarting does not answer at all, so a request
+// would hang. The browser keeps only a few connections per server; once
+// they all hang, later requests never go out, even when the host is back.
+const POLL_TIMEOUT = 2500;
 const RESTART_TIMEOUT = 10 * 60 * 1000;
 // Powering off has to be confirmed by typing this word.
 const POWEROFF_WORD = 'shutdown';
@@ -54,6 +58,26 @@ const texts: Record<
   },
 };
 
+// When the host was started, or null if it does not answer in time. Asked
+// directly instead of through the tRPC client, which has no timeout.
+async function bootTime() {
+  try {
+    const response = await fetch('/api/trpc/system.uptime', {
+      headers: { 'x-hyparvisor-client': 'web' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(POLL_TIMEOUT),
+    });
+    // An ended session still means the host is back; the reload shows the
+    // login. A proxy answers 502 while the host is gone.
+    if (response.status === 401) return 'session ended';
+    if (!response.ok) return null;
+    const since = (await response.json())?.result?.data?.since;
+    return typeof since === 'string' ? since : null;
+  } catch {
+    return null;
+  }
+}
+
 async function run(action: PowerAction) {
   if (action === 'retry' || action === 'restore')
     await client.system.recover.mutate({ action });
@@ -75,6 +99,8 @@ export default function PowerDialog({
   const [error, setError] = useState('');
   const [runningVms, setRunningVms] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
+  // When the host was started before the restart.
+  const bootedAt = useRef<string | null>(null);
 
   useEffect(() => {
     if (!action) return;
@@ -91,25 +117,34 @@ export default function PowerDialog({
       .catch(() => setRunningVms([]));
   }, [action]);
 
-  // Reload once the host was gone and answers again.
+  // Reload once the host answers again after it was gone, or tells another
+  // start time, in case the restart was quicker than the polling. One
+  // request at a time, each with a timeout.
   useEffect(() => {
     if (phase !== 'restarting') return;
     let wentDown = false;
+    let active = true;
     const started = Date.now();
-    const timer = setInterval(async () => {
-      try {
-        await client.system.getHostInfo.query();
-        if (wentDown) window.location.reload();
-      } catch {
-        wentDown = true;
+    (async () => {
+      while (active) {
+        const since = await bootTime();
+        if (!active) return;
+        if (since === null) wentDown = true;
+        else if (wentDown || (bootedAt.current && since !== bootedAt.current)) {
+          window.location.reload();
+          return;
+        }
+        if (Date.now() - started > RESTART_TIMEOUT) {
+          setError('The host did not come back within 10 minutes.');
+          setPhase('error');
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL));
       }
-      if (Date.now() - started > RESTART_TIMEOUT) {
-        clearInterval(timer);
-        setError('The host did not come back within 10 minutes.');
-        setPhase('error');
-      }
-    }, POLL_INTERVAL);
-    return () => clearInterval(timer);
+    })();
+    return () => {
+      active = false;
+    };
   }, [phase]);
 
   if (!action) return null;
@@ -124,6 +159,7 @@ export default function PowerDialog({
     }
     setPhase('sending');
     try {
+      bootedAt.current = await bootTime();
       await run(action);
       setPhase(action === 'poweroff' ? 'off' : 'restarting');
     } catch (err) {
