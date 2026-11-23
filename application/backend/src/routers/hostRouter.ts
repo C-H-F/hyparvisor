@@ -15,6 +15,7 @@ import {
   timeSettings,
 } from '../system/hostSettings.js';
 import { vncSettings } from '../system/vncListen.js';
+import { getHostMetrics, hostMetrics } from '../system/hostMetrics.js';
 import { getVncSettings, setVncListen } from '../system/vncSettings.js';
 import { and, gt, lte, sql } from 'drizzle-orm';
 import {
@@ -325,4 +326,25 @@ export const hostRouter = trpc.router({
       return result!;
     }),
   //#endregion setVncListen
+  //#region getMetrics
+  getMetrics: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/host/getMetrics',
+        tags: ['host'],
+        summary:
+          'CPU and memory of the host, sampled every 5 seconds for the last hour.',
+        description:
+          'Pass the time of the last sample you have as `since` to get only newer ones.',
+        protect: true,
+      },
+    })
+    .input(z.object({ since: z.number().optional() }))
+    .output(hostMetrics)
+    .query(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      return getHostMetrics(input.since);
+    }),
+  //#endregion getMetrics
 });

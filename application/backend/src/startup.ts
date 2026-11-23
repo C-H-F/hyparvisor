@@ -4,9 +4,11 @@ import { temporaries } from './database/schema.js';
 import * as fs from 'node:fs/promises';
 import { isFile } from './utils.js';
 import { startCpuMonitor } from './system/cpuMonitor.js';
+import { startHostMetrics } from './system/hostMetrics.js';
 import { rollbackSwitchForInterface } from './system/networkManager.js';
 export async function startup() {
   startCpuMonitor();
+  startHostMetrics();
   await deleteTempraryFiles();
   await deleteTemporarySwitches();
 }
