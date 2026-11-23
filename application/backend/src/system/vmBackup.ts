@@ -10,6 +10,8 @@ import { parseXml, type XmlNode } from '../xml/xml.js';
 import { readVmDefinition } from '../models/vm.js';
 import { writeZip, zipSize, type ZipEntry } from '../zip.js';
 import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
+import { db } from '../database/drizzle.js';
+import { domainActions } from '../database/schema.js';
 
 // Backups of a shut off VM as one ZIP file: its configuration and every file
 // it needs, at the paths they had. Physical drives and network disks are only
@@ -327,9 +329,11 @@ function readToken(token: string) {
 // GET <location>/vm/backup/:token
 export async function handleBackupDownload(req: Request, res: Response) {
   let archive: Awaited<ReturnType<typeof backupArchive>>;
+  let name: string;
   try {
-    const { name, includeIsos } = readToken(req.params.token ?? '');
-    archive = await backupArchive(name, includeIsos);
+    const token = readToken(req.params.token ?? '');
+    name = token.name;
+    archive = await backupArchive(token.name, token.includeIsos);
   } catch (exc) {
     res
       .status(exc instanceof jwt.JsonWebTokenError ? 403 : 409)
@@ -370,6 +374,16 @@ export async function handleBackupDownload(req: Request, res: Response) {
   try {
     await writeZip(archive.entries, write, archive.check);
     res.end();
+    // For "last backup" on the dashboard; the server sent everything, the
+    // browser has it once it arrives.
+    db.insert(domainActions)
+      .values({
+        domain: name,
+        timestamp: new Date(),
+        action: 'backup',
+        value: archive.size,
+      })
+      .run();
   } catch (exc) {
     // The browser marks the download as failed, it is shorter than
     // announced.
