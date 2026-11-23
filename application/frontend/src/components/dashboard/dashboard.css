@@ -369,3 +369,46 @@ a.host-head__todo-item:hover::before {
   opacity: 0.8;
   min-height: 2px;
 }
+.dash-ring {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.dash-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.dash-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-top: 1px solid var(--dash-line);
+}
+.dash-list > li:first-child {
+  border-top: 0;
+}
+.dash-drive {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--dash-line);
+}
+.dash-drive:first-child {
+  border-top: 0;
+}
+.dash-io {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
