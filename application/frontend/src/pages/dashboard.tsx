@@ -1,64 +1,29 @@
 import StandardLayout from '@/components/layout/standard-layout';
-import { useAsyncEffect, useInterval } from '@/lib/react-utils';
+import { useAsyncEffect } from '@/lib/react-utils';
 import { client } from '@/trpc-client';
 import { useState } from 'react';
-import { EChart } from '@/components/echarts/echart';
-import { Gauge } from '@/components/echarts/gauge';
-import moment from 'moment';
-import bytes from 'bytes-iec';
 import { AlertCircleIcon, PackageCheckIcon } from 'lucide-react';
-import { HostHead } from '@/components/dashboard/host-head';
-import '@/components/dashboard/dashboard.css';
 import {
   Alert,
   AlertDescription,
   AlertTitle,
 } from '@/components/shadcn/ui/alert';
 import { Button } from '@/components/shadcn/ui/button';
+import { HostHead } from '@/components/dashboard/host-head';
+import { CpuTile, MemoryTile } from '@/components/dashboard/cpu-memory';
+import { useHostMetrics } from '@/lib/host-metrics';
+import '@/components/dashboard/dashboard.css';
 
-const cpuHistoryLength = 60;
+// The host at a glance: its state and what needs to be done, its load, and
+// the VMs that matter most.
 export default function Dashboard() {
   const [virshAvailable, setVirshAvailable] = useState<boolean | null>(null);
-  const [totalCpuUsage, setTotalCpuUsage] = useState(0);
-  const [totalMemoryUsage, setTotalMemoryUsage] = useState(0);
-  const [maxMemory, setMaxMemory] = useState(1);
-  const [cpuHistory, setCpuHistory] = useState([
-    ['1970-01-01T00:00:00.0', 0, 0],
-  ]);
-  useInterval(
-    async (_) => {
-      const historyEmpty = cpuHistory.length == 1;
-      const cpuHistoryRes = await client.system.getCpuUsage.query({
-        amount: historyEmpty ? 60 : 1,
-      });
-      const cpuRes = cpuHistoryRes[0];
-      const memRes = await client.system.getMemoryUsage.query();
-      const cpuUsage = cpuRes.usage ?? 0;
-      const maxMem = memRes.total ?? 0;
-      const freeMem = memRes.available ?? 0;
-      const memUsage = maxMem - freeMem;
-      setTotalMemoryUsage(memUsage);
-      setTotalCpuUsage(cpuUsage);
-      setMaxMemory(maxMem);
+  const metrics = useHostMetrics();
 
-      setCpuHistory((cpuHistory) => {
-        const result = [
-          ...cpuHistory,
-          ...cpuHistoryRes.map((x) => [
-            new Date(x.time).toISOString(),
-            x.usage,
-          ]),
-        ];
-        if (historyEmpty && result.length < cpuHistoryLength) result.shift();
-        while (result.length > cpuHistoryLength) result.shift();
-        return result;
-      });
-    },
-    1000,
-    [virshAvailable]
-  );
   useAsyncEffect(async () => {
-    await checkVirshAvailability();
+    setVirshAvailable(
+      await client.system.isCommandAvailable.query({ command: 'virsh' })
+    );
   }, []);
 
   return (
@@ -83,79 +48,10 @@ export default function Dashboard() {
       <div className="dash">
         <div className="dash-grid">
           <HostHead />
-          <div className="dash-card !flex-row flex-wrap items-center">
-            <Gauge
-              className="h-36 w-36"
-              name="CPU"
-              value={totalCpuUsage}
-              formatter={(x) => x + '%'}
-            />
-            <EChart
-              className="h-36 min-w-0 flex-1"
-              option={{
-                animation: false,
-                grid: {
-                  left: '40',
-                  right: '10',
-                  bottom: '10',
-                  top: '10',
-                  containLabel: false,
-                },
-                xAxis: {
-                  type: 'time',
-                  axisLabel: { show: false },
-                },
-                yAxis: {
-                  type: 'value',
-                  show: true,
-                  axisLabel: { show: true, formatter: (x) => x + '%' },
-                  splitLine: {
-                    lineStyle: { color: 'rgba(128,128,128,0.25)' },
-                  },
-                  min: 0,
-                  max: 100,
-                },
-                series: [
-                  {
-                    type: 'line',
-                    areaStyle: {},
-                    showSymbol: false,
-                  },
-                ],
-                dataset: {
-                  source: cpuHistory,
-                },
-                tooltip: {
-                  trigger: 'axis',
-                  formatter: (x) => {
-                    const date = (x as any)?.[0]?.value?.[0];
-                    const perc = (x as any)?.[0]?.value?.[1];
-                    return moment(date).format('LTS') + '<br />' + perc + '%';
-                  },
-                },
-              }}
-            />
-          </div>
-          <div className="dash-card !flex-row flex-wrap items-center">
-            <Gauge
-              className="h-36 w-36"
-              name="Memory"
-              value={totalMemoryUsage}
-              formatter={(x) =>
-                bytes.format(x, { mode: 'binary', unitSeparator: ' ' }) ?? '0 B'
-              }
-              max={maxMemory}
-            />
-          </div>
+          <CpuTile metrics={metrics} />
+          <MemoryTile metrics={metrics} />
         </div>
       </div>
     </StandardLayout>
   );
-
-  async function checkVirshAvailability() {
-    const res = await client.system.isCommandAvailable.query({
-      command: 'virsh',
-    });
-    setVirshAvailable(res);
-  }
 }
