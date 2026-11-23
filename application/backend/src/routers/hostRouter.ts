@@ -334,7 +334,7 @@ export const hostRouter = trpc.router({
         path: '/host/getMetrics',
         tags: ['host'],
         summary:
-          'CPU and memory of the host, sampled every 5 seconds for the last hour.',
+          'CPU, memory, network and disks of the host, sampled every 5 seconds for the last hour.',
         description:
           'Pass the time of the last sample you have as `since` to get only newer ones.',
         protect: true,
