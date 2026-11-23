@@ -32,6 +32,13 @@ import { allowedJwtAlgorithms, getJwtRuntimeSecret } from '../common.js';
 import jwt from 'jsonwebtoken';
 import { vncTarget, withVncListen } from '../system/vncListen.js';
 import { getVncListen } from '../system/vncSettings.js';
+import {
+  listPinnedVms,
+  pin,
+  pinnedVm,
+  setPin,
+} from '../system/vmOverview.js';
+import { getVmMetrics, vmSample } from '../system/vmMetrics.js';
 import { backupInfo, backupToken, getBackupInfo } from '../system/vmBackup.js';
 import {
   checkRestore,
@@ -760,6 +767,65 @@ export const vmRouter = trpc.router({
       });
     }),
   //#endregion getVncToken
+  //#region listPinned
+  listPinned: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/listPinned',
+        tags: ['vm'],
+        summary:
+          'The VMs pinned to the dashboard, important ones first, with state, system, size, addresses and last backup.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(pinnedVm.array())
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return listPinnedVms();
+    }),
+  //#endregion listPinned
+  //#region setPin
+  setPin: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/vm/setPin',
+        tags: ['vm'],
+        summary:
+          'Pins a VM to the dashboard ("pinned" in the list, "important" in full) or unpins it (null).',
+        protect: true,
+      },
+    })
+    .input(z.object({ name: z.string(), pin: pin.nullable() }))
+    .output(z.void())
+    .mutation(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      await setPin(input.name, input.pin);
+    }),
+  //#endregion setPin
+  //#region getMetricsHistory
+  getMetricsHistory: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/vm/getMetricsHistory',
+        tags: ['vm'],
+        summary:
+          'CPU, memory, disk and network of running VMs, sampled every 5 seconds for the last hour.',
+        description:
+          'Pass the time of the last sample you have as `since` to get only newer ones.',
+        protect: true,
+      },
+    })
+    .input(z.object({ names: z.string().array(), since: z.number().optional() }))
+    .output(z.record(z.string(), vmSample.array()))
+    .query(async function ({ ctx, input }) {
+      await fetchUserFromSession(ctx.session);
+      return getVmMetrics(input.names, input.since);
+    }),
+  //#endregion getMetricsHistory
   //#region isKvmAvailable
   isKvmAvailable: trpc.procedure
     .meta({
