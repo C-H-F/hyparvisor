@@ -154,4 +154,26 @@ describe('writing', () => {
     expect(node['@type']).toBe('qemu');
     expect(node.os).toEqual({ type: { '#text': 'hvm', '@arch': 'i686' } });
   });
+
+  test('keeps the pin of the dashboard in the metadata of Hyparvisor', () => {
+    const xml = fixture('archlinux.xml');
+    const pinned = writeVmDefinition(
+      { ...readVmDefinition(xml), pin: 'important' },
+      xml
+    );
+    expect(
+      asNode(parseXml(pinned, 'domain').metadata)['hyparvisor:management']
+    ).toMatchObject({
+      '@xmlns:hyparvisor': 'https://hyparvisor.com/schema/v1',
+      pin: 'important',
+      version: '0.1',
+    });
+    expect(readVmDefinition(pinned).pin).toBe('important');
+    const unpinned = writeVmDefinition(
+      { ...readVmDefinition(pinned), pin: undefined },
+      pinned
+    );
+    expect(readVmDefinition(unpinned).pin).toBeUndefined();
+    expect(readVmDefinition(unpinned).hyparvisorVersion).toBe('0.1');
+  });
 });

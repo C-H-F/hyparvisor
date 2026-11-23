@@ -132,6 +132,11 @@ const vmCodec = object({
   acpi: child('features', flag('acpi')),
   apic: child('features', flag('apic')),
   devices: child('devices', devicesCodec),
+  // Shown on the dashboard: "pinned" in the list, "important" in full.
+  pin: child(
+    `metadata/${MANAGEMENT}`,
+    childText('pin', oneOf(['pinned', 'important']))
+  ),
   // The version of Hyparvisor's format, written on every save.
   hyparvisorVersion: readOnly(
     child(`metadata/${MANAGEMENT}`, childText('version', str))
