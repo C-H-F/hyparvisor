@@ -12,6 +12,7 @@ import { Button } from '@/components/shadcn/ui/button';
 import { HostHead } from '@/components/dashboard/host-head';
 import { CpuTile, MemoryTile } from '@/components/dashboard/cpu-memory';
 import { DisksTile, NetworkTile } from '@/components/dashboard/network-disks';
+import { PinnedVms } from '@/components/dashboard/pinned-vms';
 import { useHostMetrics } from '@/lib/host-metrics';
 import '@/components/dashboard/dashboard.css';
 
@@ -53,6 +54,7 @@ export default function Dashboard() {
           <MemoryTile metrics={metrics} />
           <NetworkTile metrics={metrics} />
           <DisksTile metrics={metrics} />
+          <PinnedVms />
         </div>
       </div>
     </StandardLayout>

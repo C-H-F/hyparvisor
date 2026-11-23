@@ -412,3 +412,116 @@ a.host-head__todo-item:hover::before {
   align-items: center;
   gap: 4px 12px;
 }
+
+/* States of a VM: a shape for each, not only a color. */
+.dash-cross {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  background:
+    linear-gradient(
+      45deg,
+      transparent 38%,
+      currentColor 38% 62%,
+      transparent 62%
+    ),
+    linear-gradient(
+      -45deg,
+      transparent 38%,
+      currentColor 38% 62%,
+      transparent 62%
+    );
+}
+.dash-pause {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-left: 3px solid currentColor;
+  border-right: 3px solid currentColor;
+  box-sizing: border-box;
+}
+.dash-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--dash-line);
+  border-radius: 8px;
+  background: var(--dash-card);
+  color: var(--dash-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.dash-btn:hover {
+  background: var(--dash-soft);
+}
+
+/* An important VM: its head tinted in the color of its system. On wide
+   screens the card takes two columns, with its current screen beside the
+   measurements. */
+.dash-vm__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: -18px -18px 0;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--dash-line);
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--os) 14%, var(--dash-card)),
+    var(--dash-card) 70%
+  );
+}
+.dash-vm__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.dash-vm__live {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.dash-vm__screen {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+  background: #0b1220;
+}
+.dash-vm__screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.dash-vm__mini {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.dash-vm__mini > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+/* Three columns or more: an important VM takes two of them. */
+@container dash (min-width: 1022px) {
+  .dash-vm {
+    grid-column: span 2;
+  }
+  .dash-vm__body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .dash-vm__live {
+    display: flex;
+  }
+}
