@@ -18,6 +18,9 @@ import {
   TodayTile,
 } from '@/components/dashboard/allocation-today';
 import { useHostMetrics } from '@/lib/host-metrics';
+import { ColorMenu } from '@/components/dashboard/color-menu';
+import { useDashboardColors } from '@/lib/dashboard-colors';
+import type { CSSProperties } from 'react';
 import '@/components/dashboard/dashboard.css';
 
 // The host at a glance: its state and what needs to be done, its load, and
@@ -25,6 +28,7 @@ import '@/components/dashboard/dashboard.css';
 export default function Dashboard() {
   const [virshAvailable, setVirshAvailable] = useState<boolean | null>(null);
   const metrics = useHostMetrics();
+  const colors = useDashboardColors((x) => x.colors);
 
   useAsyncEffect(async () => {
     setVirshAvailable(
@@ -51,7 +55,20 @@ export default function Dashboard() {
           </AlertDescription>
         </Alert>
       )}
-      <div className="dash">
+      <div
+        className="dash"
+        style={
+          {
+            '--cpu': colors.cpu,
+            '--ram': colors.ram,
+            '--net': colors.net,
+            '--disk': colors.disk,
+          } as CSSProperties
+        }
+      >
+        <div className="-mt-2 mb-2 flex justify-end">
+          <ColorMenu />
+        </div>
         <div className="dash-grid">
           <HostHead />
           <CpuTile metrics={metrics} />
