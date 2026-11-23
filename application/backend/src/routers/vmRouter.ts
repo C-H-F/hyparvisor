@@ -819,11 +819,26 @@ export const vmRouter = trpc.router({
         protect: true,
       },
     })
-    .input(z.object({ names: z.string().array(), since: z.number().optional() }))
+    .input(
+      z.object({
+        // A JSON list of names, as a GET parameter cannot be a list.
+        names: z.string(),
+        since: z.number().optional(),
+      })
+    )
     .output(z.record(z.string(), vmSample.array()))
     .query(async function ({ ctx, input }) {
       await fetchUserFromSession(ctx.session);
-      return getVmMetrics(input.names, input.since);
+      let names: string[];
+      try {
+        names = z.string().array().parse(JSON.parse(input.names));
+      } catch {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'names must be a JSON list of VM names.',
+        });
+      }
+      return getVmMetrics(names, input.since);
     }),
   //#endregion getMetricsHistory
   //#region isKvmAvailable
