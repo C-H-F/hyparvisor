@@ -6,7 +6,7 @@ import { Pin } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OsBadge } from './os-badge';
-import { Spark } from './spark';
+import { History } from './history';
 
 type PinnedVm = Awaited<ReturnType<typeof client.vm.listPinned.query>>[number];
 type VmSample = Awaited<
@@ -255,6 +255,7 @@ function VmCard({
       value: last ? `${Math.round(last.cpu)} %` : '–',
       values: samples.map((x) => x.cpu),
       max: 100,
+      format: (x: number) => `${Math.round(x)} %`,
     },
     {
       key: 'ram',
@@ -262,6 +263,7 @@ function VmCard({
       value: last ? gib(last.memory) : '–',
       values: samples.map((x) => x.memory),
       max: vm.memory,
+      format: gib,
     },
     {
       key: 'disk',
@@ -271,6 +273,7 @@ function VmCard({
         : '–',
       values: samples.map((x) => mbs(x.diskRead + x.diskWrite)),
       max: undefined,
+      format: (x: number) => `${x.toFixed(1)} MB/s`,
     },
     {
       key: 'net',
@@ -278,6 +281,7 @@ function VmCard({
       value: last ? `${mbps(last.netRx + last.netTx).toFixed(1)} Mbit/s` : '–',
       values: samples.map((x) => mbps(x.netRx + x.netTx)),
       max: undefined,
+      format: (x: number) => `${x.toFixed(1)} Mbit/s`,
     },
   ];
   const since = vm.stateSince ? formatDistanceToNowStrict(vm.stateSince) : null;
@@ -338,11 +342,15 @@ function VmCard({
               >
                 {m.value}
               </span>
-              <Spark
-                values={m.values}
-                max={m.max ?? Math.max(1, ...m.values)}
-                color={`var(--${m.key})`}
+              <History
+                series={[
+                  { name: m.label, values: m.values, color: `var(--${m.key})` },
+                ]}
+                times={samples.map((x) => x.time)}
+                max={m.max}
+                format={m.format}
                 height={32}
+                scale={false}
               />
             </div>
           ))}

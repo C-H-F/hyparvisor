@@ -540,3 +540,94 @@ a.host-head__todo-item:hover::before {
   align-items: center;
   gap: 10px;
 }
+
+/* A history: a faint line at the top of its scale with its value, the time
+   range below, and on pointing a cursor with the exact values. */
+.dash-history {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dash-history__plot {
+  position: relative;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.dash-history__grid {
+  position: absolute;
+  inset: 2px 0 auto;
+  border-top: 1px dashed color-mix(in srgb, var(--dash-mute) 35%, transparent);
+  pointer-events: none;
+}
+.dash-history__top {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  padding: 0 4px 0 0;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--dash-mute);
+  background: color-mix(in srgb, var(--dash-card) 70%, transparent);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.dash-history__axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--dash-mute);
+}
+.dash-history__cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--dash-ink) 35%, transparent);
+  pointer-events: none;
+}
+.dash-history__dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border: 2px solid var(--dash-card);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.dash-history__tip {
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--dash-line);
+  border-radius: 8px;
+  background: var(--dash-card);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dash-history__time {
+  color: var(--dash-mute);
+  font-variant-numeric: tabular-nums;
+}
+.dash-history__value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dash-history__value i {
+  width: 10px;
+  height: 3px;
+  border-top: 2px dashed;
+  border-radius: 1px;
+}
+.dash-history__value b {
+  margin-left: auto;
+  padding-left: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

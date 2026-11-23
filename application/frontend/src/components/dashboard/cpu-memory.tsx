@@ -2,7 +2,7 @@ import type { HostMetrics } from '@/lib/host-metrics';
 import bytes from 'bytes-iec';
 import { Cpu, MemoryStick } from 'lucide-react';
 import { BigValue, MetricTile } from './metric-tile';
-import { Spark } from './spark';
+import { History } from './history';
 
 const timeFormat = new Intl.DateTimeFormat(undefined, {
   hour: '2-digit',
@@ -45,9 +45,17 @@ export function CpuTile({ metrics }: { metrics: HostMetrics | null }) {
           </span>
         )}
       </div>
-      <Spark
-        values={samples.map((x) => x.cpu)}
-        color="var(--cpu)"
+      <History
+        series={[
+          {
+            name: 'CPU',
+            values: samples.map((x) => x.cpu),
+            color: 'var(--cpu)',
+          },
+        ]}
+        times={samples.map((x) => x.time)}
+        max={100}
+        format={(x) => `${Math.round(x)} %`}
         label={
           peak
             ? `CPU use, ${historyLabel(metrics)}, peak ${Math.round(peak.cpu)} percent`
@@ -143,9 +151,17 @@ export function MemoryTile({ metrics }: { metrics: HostMetrics | null }) {
           Cache {size(cache)}
         </span>
       </div>
-      <Spark
-        values={samples.map((x) => percent(x.memUsed))}
-        color="var(--ram)"
+      <History
+        series={[
+          {
+            name: 'In use',
+            values: samples.map((x) => x.memUsed),
+            color: 'var(--ram)',
+          },
+        ]}
+        times={samples.map((x) => x.time)}
+        max={total || undefined}
+        format={(x) => `${gib(x)} GiB`}
         label={`Memory in use, ${historyLabel(metrics)}`}
       />
     </MetricTile>

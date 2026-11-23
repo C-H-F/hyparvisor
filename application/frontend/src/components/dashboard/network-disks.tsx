@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { historyLabel } from './cpu-memory';
 import { BigValue, MetricTile } from './metric-tile';
-import { Spark } from './spark';
+import { History } from './history';
 
 type Drive = Awaited<ReturnType<typeof client.system.listDrives.query>>[number];
 type StorageInfo = Awaited<
@@ -37,8 +37,6 @@ export function NetworkTile({ metrics }: { metrics: HostMetrics | null }) {
   const last = samples.at(-1);
   const rx = bits(last?.netRx ?? 0);
   const tx = bits(last?.netTx ?? 0);
-  // Both histories on one scale.
-  const max = Math.max(1, ...samples.flatMap((x) => [x.netRx, x.netTx]));
   return (
     <MetricTile
       measurement="net"
@@ -56,22 +54,25 @@ export function NetworkTile({ metrics }: { metrics: HostMetrics | null }) {
           <BigValue value={last ? tx.value : '…'} unit={tx.unit} />
         </div>
       </div>
-      <div className="relative">
-        <Spark
-          values={samples.map((x) => x.netRx)}
-          max={max}
-          color="var(--net)"
-          label={`Traffic, ${historyLabel(metrics)}: in as area, out as dashed line`}
-        />
-        <Spark
-          className="absolute inset-0"
-          values={samples.map((x) => x.netTx)}
-          max={max}
-          color="var(--net)"
-          area={false}
-          dashed
-        />
-      </div>
+      <History
+        series={[
+          {
+            name: 'In',
+            values: samples.map((x) => x.netRx * 8),
+            color: 'var(--net)',
+          },
+          {
+            name: 'Out',
+            values: samples.map((x) => x.netTx * 8),
+            color: 'var(--net)',
+            dashed: true,
+          },
+        ]}
+        times={samples.map((x) => x.time)}
+        // In bits, so the top of the scale is a round number of bits.
+        format={(x) => bitsText(x / 8)}
+        label={`Traffic, ${historyLabel(metrics)}: in as area, out as dashed line`}
+      />
       {metrics && metrics.adapters.length > 0 && (
         <ul className="dash-list">
           {metrics.adapters.map((x) => (
@@ -178,10 +179,6 @@ export function DisksTile({ metrics }: { metrics: HostMetrics | null }) {
             (x) => x.disks.find((d) => d.name === row.disk) ?? null
           );
           const now = last?.disks.find((d) => d.name === row.disk);
-          const max = Math.max(
-            1,
-            ...io.flatMap((x) => (x ? [x.read, x.write] : []))
-          );
           const percent = row.space
             ? Math.round(
                 ((row.space.total - row.space.free) / row.space.total) * 100
@@ -217,24 +214,26 @@ export function DisksTile({ metrics }: { metrics: HostMetrics | null }) {
                 </div>
               )}
               <div className="dash-io">
-                <div className="relative">
-                  <Spark
-                    values={io.map((x) => x?.read ?? 0)}
-                    max={max}
-                    height={26}
-                    color="var(--disk)"
-                    label={`${row.name}: read as area, written as dashed line`}
-                  />
-                  <Spark
-                    className="absolute inset-0"
-                    values={io.map((x) => x?.write ?? 0)}
-                    max={max}
-                    height={26}
-                    color="var(--disk-ink)"
-                    area={false}
-                    dashed
-                  />
-                </div>
+                <History
+                  series={[
+                    {
+                      name: 'Read',
+                      values: io.map((x) => x?.read ?? 0),
+                      color: 'var(--disk)',
+                    },
+                    {
+                      name: 'Written',
+                      values: io.map((x) => x?.write ?? 0),
+                      color: 'var(--disk-ink)',
+                      dashed: true,
+                    },
+                  ]}
+                  times={samples.map((x) => x.time)}
+                  format={perSecond}
+                  height={34}
+                  scale={false}
+                  label={`${row.name}: read as area, written as dashed line`}
+                />
                 <span className="dash-label dash-mono text-right">
                   {now
                     ? `R ${perSecond(now.read)} · W ${perSecond(now.write)}`
