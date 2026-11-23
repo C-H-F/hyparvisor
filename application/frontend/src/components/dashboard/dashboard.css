@@ -1,0 +1,287 @@
+/* The dashboard: one grid of tiles at least 330px wide that fills any
+   width, more columns on wider screens instead of wider tiles.
+
+   Color language: every machine carries the color of its system (--os).
+   Every measurement keeps one color, on the host and on each VM: CPU,
+   memory, network and disk. The state keeps the colors of the logo (cyan,
+   yellow, magenta), always together with a shape and a word. */
+.dash {
+  --dash-card: #ffffff;
+  --dash-line: #e1e6ed;
+  --dash-ink: #0f172a;
+  --dash-mute: #566174;
+  --dash-soft: #eef2f6;
+  --dash-hexline: rgba(15, 23, 42, 0.07);
+  --ok: #0e7490;
+  --ok-bg: #e0f6fa;
+  --warn: #a16207;
+  --warn-bg: #fdf4d3;
+  --bad: #a21caf;
+  --bad-bg: #fbe8fd;
+  --cpu: #3b82f6;
+  --ram: #22a55a;
+  --net: #ef4f4f;
+  --disk: #e6b11c;
+  container: dash / inline-size;
+  color: var(--dash-ink);
+}
+.dark .dash {
+  --dash-card: #111826;
+  --dash-line: #222c3e;
+  --dash-ink: #e6eaf2;
+  --dash-mute: #9aa6b9;
+  --dash-soft: #192132;
+  --dash-hexline: rgba(255, 255, 255, 0.06);
+  --ok: #22d3ee;
+  --ok-bg: rgba(34, 211, 238, 0.12);
+  --warn: #facc15;
+  --warn-bg: rgba(250, 204, 21, 0.12);
+  --bad: #e879f9;
+  --bad-bg: rgba(232, 121, 249, 0.14);
+}
+/* Text in a measurement color is pulled towards the ink, so yellow stays
+   readable on white and blue on black. */
+.dash {
+  --cpu-ink: color-mix(in srgb, var(--cpu) 72%, var(--dash-ink));
+  --ram-ink: color-mix(in srgb, var(--ram) 72%, var(--dash-ink));
+  --net-ink: color-mix(in srgb, var(--net) 72%, var(--dash-ink));
+  --disk-ink: color-mix(in srgb, var(--disk) 62%, var(--dash-ink));
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
+  grid-auto-flow: dense;
+}
+.dash-full {
+  grid-column: 1 / -1;
+}
+.dash-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 18px;
+  border: 1px solid var(--dash-line);
+  border-radius: 14px;
+  background: var(--dash-card);
+}
+.dash-label {
+  font-size: 12px;
+  color: var(--dash-mute);
+}
+.dash-mono {
+  font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* State: a pill with a word, in the colors of the logo. */
+.dash-pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dash-pill[data-tone='ok'] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.dash-pill[data-tone='warn'] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.dash-pill[data-tone='bad'] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.dash-pill[data-tone='neutral'] {
+  background: var(--dash-soft);
+  color: var(--dash-mute);
+}
+.dash-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* A machine: a hexagon in the color of its system, the logo inside. */
+.os-badge {
+  --s: 56px;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--s);
+  height: calc(var(--s) * 1.155);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--os) 70%, white),
+    var(--os) 60%,
+    color-mix(in srgb, var(--os) 70%, black)
+  );
+}
+.os-badge > span {
+  display: grid;
+  place-items: center;
+  width: 64%;
+  height: 64%;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: var(--dash-card);
+}
+.os-badge img {
+  width: 70%;
+  height: 70%;
+  object-fit: contain;
+}
+
+/* The host: its head takes the columns of the tile grid below, so it
+   lines up with the tiles at any width. */
+.host-head {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+  gap: 18px 16px;
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--os) 12%, var(--dash-card)) 0%,
+    var(--dash-card) 55%
+  );
+}
+.host-head > :not(.host-head__honey) {
+  position: relative;
+  grid-column: 1 / -1;
+}
+.host-head__honey {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(100deg, #000, transparent 60%);
+  mask-image: linear-gradient(100deg, #000, transparent 60%);
+}
+.host-head__name {
+  margin: 0;
+  font-size: clamp(26px, 3cqi, 40px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.host-head__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.host-head__chip {
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--dash-soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.host-head__chip b {
+  margin-right: 6px;
+  color: var(--dash-mute);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.host-head__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+.host-head__facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.host-head__facts dt {
+  font-size: 12px;
+  color: var(--dash-mute);
+}
+.host-head__facts dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+/* To-dos: their frame fades out to the right. */
+.host-head__todo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.host-head__todos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px 16px;
+}
+.host-head__todos > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--dash-ink);
+  text-decoration: none;
+  background: linear-gradient(90deg, var(--dash-card) 30%, transparent);
+}
+.host-head__todos > *::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--dash-line);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent);
+  mask-image: linear-gradient(90deg, #000 45%, transparent);
+}
+a.host-head__todo-item:hover::before {
+  border-color: color-mix(in srgb, var(--dash-ink) 30%, transparent);
+}
+
+/* Side by side: the host takes the first columns of the grid, the to-dos
+   the last one. */
+@container dash (min-width: 700px) {
+  .host-head .host-head__info {
+    grid-column: 1 / -2;
+    grid-row: 1;
+  }
+  .host-head .host-head__todo {
+    grid-column: -2 / -1;
+    grid-row: 1;
+  }
+}
+/* Very wide: the host keeps three columns and the to-dos take the rest. A
+   to-do uses the full width; only when the list would be taller than the
+   host does it start a second column. The host alone sets the height. */
+@container dash (min-width: 2000px) {
+  .host-head .host-head__info {
+    grid-column: 1 / span 3;
+  }
+  .host-head .host-head__todo {
+    grid-column: 4 / -1;
+    align-self: stretch;
+    contain: size;
+  }
+  .host-head__todos {
+    flex: 1;
+    flex-wrap: wrap;
+    align-content: stretch;
+    min-height: 0;
+  }
+}
