@@ -1,6 +1,6 @@
 {
   "recommendations": [
-    "dbaeumer.vscode-eslint",
+    "biomejs.biome",
     "esbenp.prettier-vscode",
     "editorconfig.editorconfig",
     "bradlc.vscode-tailwindcss"
