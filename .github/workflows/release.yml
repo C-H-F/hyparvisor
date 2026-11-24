@@ -1,0 +1,118 @@
+# Builds the pacman package of Hyparvisor in Arch Linux.
+#
+# Publishing a release on GitHub builds the package, signs it with the
+# signing subkey "github" (see keys/subkeys.txt) and attaches it to the
+# release, together with a pacman repository database, so hosts can update
+# from the latest release:
+#
+#   [hyparvisor]
+#   Server = https://github.com/<owner>/<repository>/releases/latest/download
+#
+# Started by hand (Actions → Release → Run workflow), it builds an unsigned
+# package for testing and keeps it as an artifact of the run only.
+#
+# Secrets for signing:
+#   HYPARVISOR_SIGNING_KEY         the secret part of the "github" subkey,
+#                                  gpg --armor --export-secret-subkeys <fingerprint>!
+#   HYPARVISOR_SIGNING_PASSPHRASE  its passphrase, if it has one
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Build the package
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      SIGN: ${{ github.event_name == 'release' }}
+    steps:
+      - name: Install the build tools
+        run: |
+          pacman -Syu --noconfirm --needed git github-cli pacman-contrib unzip gnupg
+          # makepkg refuses to run as root.
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+
+      - uses: actions/checkout@v4
+        with:
+          # pkgver counts the commits.
+          fetch-depth: 0
+
+      - name: Hand the checkout to the build user
+        run: |
+          chown -R builder: "$GITHUB_WORKSPACE"
+          sudo -u builder -H git config --global --add safe.directory '*'
+
+      - name: Install Bun
+        run: |
+          curl -fsSL -o /tmp/bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.3.9/bun-linux-x64-baseline.zip
+          unzip -q /tmp/bun.zip -d /tmp
+          install -m 755 /tmp/bun-linux-x64-baseline/bun /usr/local/bin/bun
+
+      - name: Import the signing subkey
+        if: env.SIGN == 'true'
+        env:
+          KEY: ${{ secrets.HYPARVISOR_SIGNING_KEY }}
+          PASSPHRASE: ${{ secrets.HYPARVISOR_SIGNING_PASSPHRASE }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The secret HYPARVISOR_SIGNING_KEY is missing, a release is never built unsigned."
+            exit 1
+          fi
+          printf '%s\n' "$KEY" | sudo -u builder -H gpg --batch --import
+          if [ -n "$PASSPHRASE" ]; then
+            # Signing must not ask: the agent gets the passphrase in advance.
+            sudo -u builder -H sh -c 'mkdir -p ~/.gnupg && echo allow-preset-passphrase >> ~/.gnupg/gpg-agent.conf && gpgconf --kill gpg-agent'
+            fingerprint="$(grep -E '^github ' keys/subkeys.txt | cut -d' ' -f2)"
+            keygrip="$(sudo -u builder -H gpg --batch --with-colons --with-keygrip --list-secret-keys "${fingerprint}!" \
+              | awk -F: -v fpr="$fingerprint" '$1=="fpr" {hit=($10==fpr)} hit && $1=="grp" {print $10; exit}')"
+            printf '%s' "$PASSPHRASE" | sudo -u builder -H /usr/lib/gnupg/gpg-preset-passphrase --preset "$keygrip"
+          fi
+
+      - name: Build
+        working-directory: application
+        run: |
+          if [ "$SIGN" = true ]; then sign="--sign github"; else sign=""; fi
+          sudo -u builder -H env PATH="/usr/local/bin:$PATH" bun run deploy $sign
+
+      - name: Collect the package
+        working-directory: application/system
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          # Real files only, not the hyparvisor-latest links.
+          find . -maxdepth 1 -type f -name 'hyparvisor-*.pkg.tar.zst*' -exec cp {} "$GITHUB_WORKSPACE/out/" \;
+          cd "$GITHUB_WORKSPACE/out"
+          ls -l
+          if [ "$SIGN" = true ]; then
+            chown -R builder: .
+            fingerprint="$(grep -E '^github ' "$GITHUB_WORKSPACE/keys/subkeys.txt" | cut -d' ' -f2)"
+            sudo -u builder -H repo-add --sign --key "$fingerprint" hyparvisor.db.tar.gz hyparvisor-*.pkg.tar.zst
+            # Release assets cannot be links: copies under the names pacman asks for.
+            for x in db files; do
+              cp --remove-destination "hyparvisor.$x.tar.gz" "hyparvisor.$x"
+              cp --remove-destination "hyparvisor.$x.tar.gz.sig" "hyparvisor.$x.sig"
+            done
+          fi
+
+      - name: Attach to the release
+        if: env.SIGN == 'true'
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory '*'
+          gh release upload "${{ github.event.release.tag_name }}" ./* --clobber --repo "${{ github.repository }}"
+
+      - name: Keep the test build
+        if: env.SIGN != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyparvisor-package
+          path: out/
