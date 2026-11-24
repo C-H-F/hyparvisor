@@ -1,3 +1,25 @@
+/* The toolbar adapts to the width of the browser, not of the screen:
+   labels go first, then the two layout toggles become one switch. The
+   rules name .fileBrowser to win over the display classes of the buttons. */
+.fileBrowser {
+  container: file-browser / inline-size;
+}
+.fileBrowser .fb-single {
+  display: none;
+}
+@container file-browser (max-width: 640px) {
+  .fb-label {
+    display: none;
+  }
+}
+@container file-browser (max-width: 460px) {
+  .fileBrowser .fb-pair {
+    display: none;
+  }
+  .fileBrowser .fb-single {
+    display: inline-flex;
+  }
+}
 .fetching {
   cursor: wait;
 }

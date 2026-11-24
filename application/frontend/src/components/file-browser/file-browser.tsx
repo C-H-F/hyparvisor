@@ -252,7 +252,7 @@ export default function FileBrowser(props: {
 
   return (
     <div className="fileBrowser flex max-h-[100%] flex-col">
-      <div className="flex flex-row items-center gap-2">
+      <div className="fb-toolbar flex flex-row flex-wrap items-center gap-2">
         <Button
           disabled={back.length == 0}
           variant="outline"
@@ -311,34 +311,52 @@ export default function FileBrowser(props: {
         )}
         <Input
           type="text"
+          className="min-w-0 flex-1 basis-40"
+          aria-label="Path"
           value={path}
           onChange={(evt) => {
             pushPath(evt.target.value);
           }}
         />
 
+        {/* Two toggles with labels, only icons when narrow, and a single
+            switch when even that does not fit, see file-browser.css. */}
         <Toggle
           variant="outline"
-          aria-label="Toggle Icons"
+          className="fb-pair gap-2"
+          aria-label="Icons"
+          title="Icons"
           pressed={layout == 'icon'}
           onPressedChange={(val) => {
             if (val) setLayout('icon');
           }}
         >
-          <LayoutGrid className="mr-2" />
-          Icons
+          <LayoutGrid />
+          <span className="fb-label">Icons</span>
         </Toggle>
         <Toggle
           variant="outline"
-          aria-label="Toggle Details"
+          className="fb-pair gap-2"
+          aria-label="Details"
+          title="Details"
           pressed={layout == 'detail'}
           onPressedChange={(val) => {
             if (val) setLayout('detail');
           }}
         >
-          <LayoutList className="mr-2" />
-          Details
+          <LayoutList />
+          <span className="fb-label">Details</span>
         </Toggle>
+        <Button
+          variant="outline"
+          size="sm"
+          className="fb-single"
+          aria-label={layout == 'icon' ? 'Show details' : 'Show icons'}
+          title={layout == 'icon' ? 'Show details' : 'Show icons'}
+          onClick={() => setLayout(layout == 'icon' ? 'detail' : 'icon')}
+        >
+          {layout == 'icon' ? <LayoutList /> : <LayoutGrid />}
+        </Button>
       </div>
       <ContextMenu key="contextMenu/root">
         <ContextMenuTrigger className="flex-shrink overflow-auto">
