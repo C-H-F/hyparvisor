@@ -11,7 +11,7 @@ export default function License() {
         <a
           href="https://github.com/C-H-F/hyparvisor/blob/main/LICENSE"
           target="_blank"
-          className="text-blue-500 dark:text-blue-800"
+          className="text-blue-500 dark:text-blue-800" rel="noopener"
         >
           license information
         </a>
@@ -23,7 +23,7 @@ export default function License() {
         <a
           href="https://github.com/C-H-F/hyparvisor/"
           target="_blank"
-          className="text-blue-500 dark:text-blue-800"
+          className="text-blue-500 dark:text-blue-800" rel="noopener"
         >
           GitHub
         </a>
@@ -43,7 +43,7 @@ export default function License() {
         <a
           href="https://github.com/novnc/noVNC/blob/d4197932d60fbfef8da37a979ab95850dc5b6d43/LICENSE.txt"
           target="_blank"
-          className="text-blue-500 dark:text-blue-800"
+          className="text-blue-500 dark:text-blue-800" rel="noopener"
         >
           MPL 2.0 (Mozilla Public License 2.0)
         </a>
@@ -54,7 +54,7 @@ export default function License() {
         <a
           href="https://commons.wikimedia.org/wiki/File:Tux.svg"
           target="_blank"
-          className="text-blue-500 dark:text-blue-800"
+          className="text-blue-500 dark:text-blue-800" rel="noopener"
         >
           lewing@isc.tamu.edu Larry Ewing and The GIMP
         </a>

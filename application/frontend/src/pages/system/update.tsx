@@ -93,7 +93,7 @@ export default function Update() {
                                 target="_blank"
                                 href={`https://archlinux.org/packages/${encodeURIComponent(
                                   pkg.repository
-                                )}/x86_64/${encodeURIComponent(pkg.name)}`}
+                                )}/x86_64/${encodeURIComponent(pkg.name)}`} rel="noopener"
                               >
                                 {pkg.name}{' '}
                                 <ExternalLinkIcon className="inline-block h-3 w-3 opacity-25" />
