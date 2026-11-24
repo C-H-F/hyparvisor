@@ -1,8 +1,27 @@
-/* The toolbar adapts to the width of the browser, not of the screen:
-   labels go first, then the two layout toggles become one switch. The
-   rules name .fileBrowser to win over the display classes of the buttons. */
+/* The toolbar adapts to the width of the browser, not of the screen. Wide:
+   navigation, path and layout on one line. Narrow: navigation and layout
+   on the first line, the path below over the full width. Labels go when
+   space runs short, and only where even the icons do not fit, one switch
+   replaces the two layout toggles. The rules name .fileBrowser to win over
+   the display classes of the buttons. */
 .fileBrowser {
   container: file-browser / inline-size;
+}
+.fb-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'nav path layout';
+  align-items: center;
+  gap: 0.5rem;
+}
+.fb-nav {
+  grid-area: nav;
+}
+.fb-path {
+  grid-area: path;
+}
+.fb-layout {
+  grid-area: layout;
 }
 .fileBrowser .fb-single {
   display: none;
@@ -12,7 +31,20 @@
     display: none;
   }
 }
-@container file-browser (max-width: 460px) {
+@container file-browser (max-width: 520px) {
+  .fb-toolbar {
+    grid-template-areas:
+      'nav . layout'
+      'path path path';
+  }
+}
+@container file-browser (max-width: 400px) {
+  .fileBrowser .fb-toolbar button {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+}
+@container file-browser (max-width: 330px) {
   .fileBrowser .fb-pair {
     display: none;
   }

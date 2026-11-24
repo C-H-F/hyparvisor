@@ -252,75 +252,77 @@ export default function FileBrowser(props: {
 
   return (
     <div className="fileBrowser flex max-h-[100%] flex-col">
-      <div className="fb-toolbar flex flex-row flex-wrap items-center gap-2">
-        <Button
-          disabled={back.length == 0}
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setForward([...forward, path]);
-            setPath(back.pop() || '');
-            setBack([...back]);
-          }}
-        >
-          <ArrowLeft />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={forward.length == 0}
-          onClick={() => {
-            setBack([...back, path]);
-            setPath(forward.pop() || '');
-            setForward([...forward]);
-          }}
-        >
-          <ArrowRight />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            let tmpPath = path;
-            while (tmpPath.endsWith('/'))
-              tmpPath = tmpPath.substring(0, tmpPath.length - 1);
-            const idx = tmpPath.lastIndexOf('/');
-            if (idx < 0) return;
-            pushPath(tmpPath.substring(0, idx));
-          }}
-        >
-          <ArrowUp />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            refreshPath();
-          }}
-        >
-          <RefreshCw />
-        </Button>
-        {pasting && (
-          <span
-            className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground"
-            role="status"
-          >
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {clipboard?.mode === 'cut' ? 'Moving…' : 'Copying…'}
-          </span>
-        )}
-        {/* Path and layout stay on one line: they wrap together. */}
-        <div className="flex min-w-0 flex-1 basis-56 items-center gap-2">
-          <Input
-            type="text"
-            className="min-w-0 flex-1"
-            aria-label="Path"
-            value={path}
-            onChange={(evt) => {
-              pushPath(evt.target.value);
+      {/* Navigation, path and layout; on narrow widths the path moves to a
+          line of its own, see file-browser.css. */}
+      <div className="fb-toolbar">
+        <div className="fb-nav flex items-center gap-2">
+          <Button
+            disabled={back.length == 0}
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setForward([...forward, path]);
+              setPath(back.pop() || '');
+              setBack([...back]);
             }}
-          />
-
+          >
+            <ArrowLeft />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={forward.length == 0}
+            onClick={() => {
+              setBack([...back, path]);
+              setPath(forward.pop() || '');
+              setForward([...forward]);
+            }}
+          >
+            <ArrowRight />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              let tmpPath = path;
+              while (tmpPath.endsWith('/'))
+                tmpPath = tmpPath.substring(0, tmpPath.length - 1);
+              const idx = tmpPath.lastIndexOf('/');
+              if (idx < 0) return;
+              pushPath(tmpPath.substring(0, idx));
+            }}
+          >
+            <ArrowUp />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              refreshPath();
+            }}
+          >
+            <RefreshCw />
+          </Button>
+          {pasting && (
+            <span
+              className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground"
+              role="status"
+            >
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {clipboard?.mode === 'cut' ? 'Moving…' : 'Copying…'}
+            </span>
+          )}
+        </div>
+        <Input
+          type="text"
+          className="fb-path min-w-0"
+          aria-label="Path"
+          value={path}
+          onChange={(evt) => {
+            pushPath(evt.target.value);
+          }}
+        />
+        <div className="fb-layout flex items-center gap-2">
           {/* Two toggles with labels, only icons when narrow, and a single
             switch when even that does not fit, see file-browser.css. */}
           <Toggle
