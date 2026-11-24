@@ -2,7 +2,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import Recovery from './pages/system/recovery';
 import { MainSystemOnly } from './components/main-system-only';
 import Dashboard from './pages/dashboard';
-import Error from './pages/error';
+import ErrorPage from './pages/error';
 import Terminal from './pages/system/terminal';
 import 'xterm/css/xterm.css';
 import Update from './pages/system/update';
@@ -19,7 +19,7 @@ import Features from './pages/system/features';
 import SystemOverview from './pages/system/overview';
 export function getRouter() {
   return createBrowserRouter([
-    { path: '/', element: <Dashboard />, errorElement: <Error /> },
+    { path: '/', element: <Dashboard />, errorElement: <ErrorPage /> },
     { path: '/license', element: <License /> },
     { path: '/storage', element: <Storage /> },
     { path: '/system', element: <SystemOverview /> },

@@ -12,7 +12,7 @@ const dropAnimationConfig: DropAnimation = {
   }),
 };
 
-interface Props {}
+type Props = Record<string, never>;
 
 export function SortableOverlay({ children }: PropsWithChildren<Props>) {
   return (
