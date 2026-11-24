@@ -50,13 +50,13 @@ export function parseMountinfo(mountinfo: string) {
     const [own, other] = line.split(' - ');
     if (!other) continue;
     const fields = own.split(' ');
-    const unescape = (x: string) =>
+    const unescapeOctal = (x: string) =>
       x.replace(/\\([0-7]{3})/g, (_, octal) =>
         String.fromCharCode(parseInt(octal, 8))
       );
     const mount = {
-      root: unescape(fields[3]),
-      mountPoint: unescape(fields[4]),
+      root: unescapeOctal(fields[3]),
+      mountPoint: unescapeOctal(fields[4]),
       fileSystem: other.split(' ')[0],
     };
     mounts.set(mount.mountPoint, mount);

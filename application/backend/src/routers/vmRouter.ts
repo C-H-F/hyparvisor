@@ -1089,8 +1089,7 @@ async function readMemStat(domain: string) {
   ]);
   const result: Record<string, number> = {};
   const regex = /(\w+) ([0-9\.]+)/gm;
-  let regexRes: RegExpExecArray | null;
-  while ((regexRes = regex.exec(stdout))) result[regexRes[1]] = +regexRes[2];
+  for (const regexRes of stdout.matchAll(regex)) result[regexRes[1]] = +regexRes[2];
   return result;
 }
 async function readCpuStat(domain: string) {
@@ -1102,9 +1101,8 @@ async function readCpuStat(domain: string) {
   ]);
   const time = hrtime.bigint();
   const result: Record<string, number | bigint> = { time };
-  let regexRes: RegExpExecArray | null;
   const regex = /\s*(\w+)\s+([0-9\.]+) seconds/gm;
-  while ((regexRes = regex.exec(stdout))) result[regexRes[1]] = +regexRes[2];
+  for (const regexRes of stdout.matchAll(regex)) result[regexRes[1]] = +regexRes[2];
   return result;
 }
 
@@ -1122,8 +1120,7 @@ async function getVcpuCount(domain: string) {
   };
 
   const regex = /\s*(max(?:imum)?|current)\s+(config|live)\s+(\d+)/gm;
-  let regexRes: RegExpExecArray | null;
-  while ((regexRes = regex.exec(stdout))) {
+  for (const regexRes of stdout.matchAll(regex)) {
     if (regexRes[1].startsWith('max') && regexRes[2] == 'config')
       result['maxConfig'] = +regexRes[3];
     else if (regexRes[1].startsWith('max') && regexRes[2] == 'live')
@@ -1143,8 +1140,7 @@ async function getHostCpuCount() {
     threads: 0,
   };
   const regex = /^\s*([a-zA-Z0-9_ ()\-]+):\s+(\d+)$/gm;
-  let regexRes: RegExpExecArray | null;
-  while ((regexRes = regex.exec(stdout))) {
+  for (const regexRes of stdout.matchAll(regex)) {
     const key = regexRes[1].toLowerCase();
     const value = +regexRes[2];
     if (key == 'socket(s)') result.sockets = value;
