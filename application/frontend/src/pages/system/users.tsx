@@ -72,7 +72,7 @@ export function Users() {
           <h3>Logins</h3>
           <ul className="my-3 text-sm">
             {accountDetails.email === '' &&
-              range(0, 3).map(() => <Skeleton className="mb-2 h-4" />)}
+              range(0, 3).map((i) => <Skeleton key={i} className="mb-2 h-4" />)}
             {accountDetails.sessions.map((session) => (
               <li
                 key={session.begin}
@@ -90,7 +90,7 @@ export function Users() {
           <h3>Permissions</h3>
           <ul className="my-3 columns-3">
             {zSubPermission.options.map((permission: SubPermission) => (
-              <li>
+              <li key={permission}>
                 {permissions ? (
                   permissions.includes(permission) ? (
                     <CheckIcon className="inline-block w-4 text-green-500" />
