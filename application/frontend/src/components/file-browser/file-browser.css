@@ -121,7 +121,7 @@
       background: none;
       border: none;
     }
-    x&:hover {
+    &:hover {
       &::after {
         z-index: 1;
         content: '';
