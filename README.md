@@ -43,6 +43,18 @@ sudo systemctl enable --now hyparvisor
 
 Hyparvisor listens on port 80. Log in as `root`. You have to choose a new password at the first login.
 
+## Security
+
+Hyparvisor is meant for **one administrator in a trusted network**, such as a home lab. Keep this in mind before you put it anywhere else:
+
+- **Everyone who can log in can take over the host.** User roles exist, but their permissions are not enforced yet. The terminal is a shell as the user `hyparvisor`, and through libvirt, the XML editor and the restore of backups, that user can define VMs with any host disk or QEMU option. Give accounts only to people you would give the root password.
+- **No encryption of its own.** Hyparvisor speaks plain HTTP. Put it behind a reverse proxy with TLS, such as Caddy or nginx, before you reach it over a network you do not control. Behind HTTPS the session cookie is marked secure.
+- **VM consoles listen only on the host itself** by default; Hyparvisor's console reaches them after the login. *System → VNC displays* can open them to all or one network adapter, but VNC itself has no password then: everyone who reaches the address sees and controls the VM.
+- **Root rights are limited** to small scripts that check their arguments (`/usr/lib/hyparvisor/scripts`), see `/etc/sudoers.d/hyparvisor`. Features are built as packages without files of their own, from a repository that belongs to root.
+- **Logins are slowed down** after three failed attempts per user and address, by one more minute for each further attempt. The session lives in an HttpOnly cookie.
+
+Please report security problems privately through *Security → Report a vulnerability* on GitHub, not in a public issue.
+
 ## Boot snapshots
 
 On Btrfs installations created by `setup.sh` you can create snapshots of the system, which are selectable in the boot menu. Each snapshot has its own copy of the kernel, and the newest three are kept. This works the same with systemd-boot and Syslinux.
