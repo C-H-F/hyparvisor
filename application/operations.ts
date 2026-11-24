@@ -566,7 +566,7 @@ switch (task) {
   case "key-wkd":
     await buildWkd(process.argv.slice(3));
     break;
-  case "serve":
+  case "serve": {
     const srv = Bun.serve({
       port: 3000,
       async fetch(req) {
@@ -642,6 +642,7 @@ switch (task) {
         }
     }
     break;
+  }
   case "dist":
     try {
       await $`bun run clean`;
@@ -654,6 +655,7 @@ switch (task) {
       process.exit(1);
     }
     break;
+  // biome-ignore lint/suspicious/noFallthroughSwitchClause: clean also runs in every workspace.
   case "clean":
     await $`rm -rf _dist`;
     // Cleanup stuff from makepkg in system folder too.
@@ -664,7 +666,7 @@ switch (task) {
     await $`find system -name "hyparvisor-*.pkg.tar.zst.sig" -delete`;
     await $`find system -maxdepth 1 -name "bun-linux-*.zip" -delete`;
   // no break. Call clean for all workspaces too.
-  default:
+  default: {
     let success = true;
     const promises = projects.map(async (dir) => {
       try {
@@ -688,4 +690,5 @@ switch (task) {
     if (!success) process.exit(1);
 
     break;
+  }
 }
