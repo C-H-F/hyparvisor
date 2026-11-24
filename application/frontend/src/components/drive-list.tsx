@@ -86,7 +86,7 @@ export function DriveList({
   return (
     <section className="my-4 flex flex-col gap-2">
       <h2 className="font-medium">Drives</h2>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
         {storageAlone && (
           <ul className="rounded-md border p-3 text-sm">
             <StorageRow storage={storage} onOpen={onOpen} />
@@ -157,7 +157,7 @@ function DriveCard({
   const Icon =
     drive.removable || drive.transport === 'usb' ? UsbIcon : HardDriveIcon;
   return (
-    <div className="rounded-md border p-3 text-sm">
+    <div className="min-w-0 rounded-md border p-3 text-sm">
       <div className="flex items-center gap-2">
         <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
@@ -287,9 +287,12 @@ function StorageRow({
     <li className="flex items-center gap-2">
       <DatabaseIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <p className="truncate" title="Disk images, ISOs and backups">
+        <p
+          className="flex flex-wrap items-baseline gap-x-2"
+          title="Disk images, ISOs and backups"
+        >
           Storage
-          <span className="ml-2 text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {kind}
             {snapshots && (
               <>
