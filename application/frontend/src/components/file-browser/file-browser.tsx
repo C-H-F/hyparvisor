@@ -309,54 +309,57 @@ export default function FileBrowser(props: {
             {clipboard?.mode === 'cut' ? 'Moving…' : 'Copying…'}
           </span>
         )}
-        <Input
-          type="text"
-          className="min-w-0 flex-1 basis-40"
-          aria-label="Path"
-          value={path}
-          onChange={(evt) => {
-            pushPath(evt.target.value);
-          }}
-        />
+        {/* Path and layout stay on one line: they wrap together. */}
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-2">
+          <Input
+            type="text"
+            className="min-w-0 flex-1"
+            aria-label="Path"
+            value={path}
+            onChange={(evt) => {
+              pushPath(evt.target.value);
+            }}
+          />
 
-        {/* Two toggles with labels, only icons when narrow, and a single
+          {/* Two toggles with labels, only icons when narrow, and a single
             switch when even that does not fit, see file-browser.css. */}
-        <Toggle
-          variant="outline"
-          className="fb-pair gap-2"
-          aria-label="Icons"
-          title="Icons"
-          pressed={layout == 'icon'}
-          onPressedChange={(val) => {
-            if (val) setLayout('icon');
-          }}
-        >
-          <LayoutGrid />
-          <span className="fb-label">Icons</span>
-        </Toggle>
-        <Toggle
-          variant="outline"
-          className="fb-pair gap-2"
-          aria-label="Details"
-          title="Details"
-          pressed={layout == 'detail'}
-          onPressedChange={(val) => {
-            if (val) setLayout('detail');
-          }}
-        >
-          <LayoutList />
-          <span className="fb-label">Details</span>
-        </Toggle>
-        <Button
-          variant="outline"
-          size="sm"
-          className="fb-single"
-          aria-label={layout == 'icon' ? 'Show details' : 'Show icons'}
-          title={layout == 'icon' ? 'Show details' : 'Show icons'}
-          onClick={() => setLayout(layout == 'icon' ? 'detail' : 'icon')}
-        >
-          {layout == 'icon' ? <LayoutList /> : <LayoutGrid />}
-        </Button>
+          <Toggle
+            variant="outline"
+            className="fb-pair gap-2"
+            aria-label="Icons"
+            title="Icons"
+            pressed={layout == 'icon'}
+            onPressedChange={(val) => {
+              if (val) setLayout('icon');
+            }}
+          >
+            <LayoutGrid />
+            <span className="fb-label">Icons</span>
+          </Toggle>
+          <Toggle
+            variant="outline"
+            className="fb-pair gap-2"
+            aria-label="Details"
+            title="Details"
+            pressed={layout == 'detail'}
+            onPressedChange={(val) => {
+              if (val) setLayout('detail');
+            }}
+          >
+            <LayoutList />
+            <span className="fb-label">Details</span>
+          </Toggle>
+          <Button
+            variant="outline"
+            size="sm"
+            className="fb-single"
+            aria-label={layout == 'icon' ? 'Show details' : 'Show icons'}
+            title={layout == 'icon' ? 'Show details' : 'Show icons'}
+            onClick={() => setLayout(layout == 'icon' ? 'detail' : 'icon')}
+          >
+            {layout == 'icon' ? <LayoutList /> : <LayoutGrid />}
+          </Button>
+        </div>
       </div>
       <ContextMenu key="contextMenu/root">
         <ContextMenuTrigger className="flex-shrink overflow-auto">
