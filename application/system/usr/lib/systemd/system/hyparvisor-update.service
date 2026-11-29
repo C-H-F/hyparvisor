@@ -13,5 +13,7 @@ ExecStartPre=/usr/bin/pacman -Sy --needed --noconfirm archlinux-keyring
 ExecStart=/usr/bin/pacman -Syu --noconfirm
 ExecStartPost=/usr/bin/paccache -r
 
-StandardOutput=file:/var/log/hyparvisor-update.log
-StandardError=file:/var/log/hyparvisor-update.log
+# truncate: starts every update with an empty log; file: would only
+# overwrite from the start and leave the end of a longer earlier log.
+# StandardError inherits this file and its position.
+StandardOutput=truncate:/var/log/hyparvisor-update.log
