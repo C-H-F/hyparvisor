@@ -66,7 +66,7 @@ set)
     || die "$2 is not an http or https address of a server."
   case "$3" in
   signed) siglevel="Required DatabaseOptional" ;;
-  unsigned) siglevel="Optional TrustAll" ;;
+  unsigned) siglevel="Never" ;;
   *) usage ;;
   esac
   tmp="$(mktemp "$REPO_CONF.XXXXXX")"
