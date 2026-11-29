@@ -24,6 +24,13 @@ import {
   hostAbout,
   recoverySummary,
 } from '../system/hostOverview.js';
+import {
+  getUpdateServer,
+  serverUrl,
+  setUpdateServer,
+  updateServer,
+} from '../system/updateServer.js';
+import { isUpdating } from './system/common.js';
 
 // A failed change is reported with the reason of host-settings.sh.
 async function change(action: () => Promise<void>) {
@@ -326,6 +333,52 @@ export const hostRouter = trpc.router({
       return result!;
     }),
   //#endregion setVncListen
+  //#region getUpdateServer
+  getUpdateServer: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'GET',
+        path: '/host/getUpdateServer',
+        tags: ['host'],
+        summary:
+          'The server the system update gets new versions of Hyparvisor from, if any.',
+        protect: true,
+      },
+    })
+    .input(z.void())
+    .output(updateServer)
+    .query(async function ({ ctx }) {
+      await fetchUserFromSession(ctx.session);
+      return getUpdateServer();
+    }),
+  //#endregion getUpdateServer
+  //#region setUpdateServer
+  setUpdateServer: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/host/setUpdateServer',
+        tags: ['host'],
+        summary:
+          'Sets the server the system update gets new versions of Hyparvisor from.',
+        description:
+          'A pacman repository [hyparvisor], such as the latest GitHub release or `bun run serve`. `server: null` turns it off. `signed: false` installs packages without checking their signature, for test builds only.',
+        protect: true,
+      },
+    })
+    .input(z.object({ server: serverUrl.nullable(), signed: z.boolean() }))
+    .output(updateServer)
+    .mutation(async function ({ ctx, input }) {
+      await requireAdministrator(ctx.session);
+      if (await isUpdating())
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'An update is running. Change the server when it is done.',
+        });
+      await change(() => setUpdateServer(input.server, input.signed));
+      return getUpdateServer();
+    }),
+  //#endregion setUpdateServer
   //#region getMetrics
   getMetrics: trpc.procedure
     .meta({
