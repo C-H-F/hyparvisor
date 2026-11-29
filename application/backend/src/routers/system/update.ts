@@ -190,9 +190,26 @@ export const updateRouter = trpc.router({
         });
       // The packages change, so the next summary has to check again.
       lastUpdateCheck = null;
-      execFileAsync('sudo', ['systemctl', 'start', 'hyparvisor-update']).catch(
-        (_) => {}
-      );
+      // Returns once systemd has the update queued, so it shows as running
+      // right away; the update itself takes minutes.
+      try {
+        await execFileAsync('sudo', [
+          '-n',
+          'systemctl',
+          'start',
+          '--no-block',
+          'hyparvisor-update',
+        ]);
+      } catch (exc) {
+        const stderr = (exc as { stderr?: unknown })?.stderr;
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message:
+            typeof stderr === 'string' && stderr.trim()
+              ? stderr.trim()
+              : 'Could not start the update.',
+        });
+      }
     }),
   //#endregion update
   //#region isUpdating

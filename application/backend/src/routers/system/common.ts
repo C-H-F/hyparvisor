@@ -18,7 +18,21 @@ export async function refuseInSnapshot() {
     });
 }
 
+// The update service runs from its snapshot to the cleanup of the package
+// cache; pacman itself runs only in some of these steps. A pacman started
+// by hand counts as well.
 export async function isUpdating() {
+  const service = await execFileAsync('systemctl', [
+    'show',
+    '--property=ActiveState',
+    '--value',
+    'hyparvisor-update',
+  ]).then(
+    (x) => x.stdout.trim(),
+    () => ''
+  );
+  if (['activating', 'active', 'deactivating', 'reloading'].includes(service))
+    return true;
   try {
     const response = await execFileAsync('pgrep', ['-x', 'pacman']);
     return response.stdout.trim() !== '';
