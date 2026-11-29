@@ -455,7 +455,7 @@ async function signLastBuild(args: string[]) {
   const signer = await resolveSigner(signerName(args, "Usage: bun run sign --sign <subkey name>"));
   if (!signer) fail("Usage: bun run sign --sign <subkey name> (or set HYPARVISOR_SIGNING_KEY)");
   await signPackages(await currentPackages(), signer);
-  await linkLatestPackage(SYSTEM_DIR);
+  await updateRepository(SYSTEM_DIR, signer);
 }
 
 // makepkg exit codes, from /usr/share/makepkg/util/error.sh.
@@ -501,12 +501,12 @@ async function buildPackage(args: string[]) {
     }
   } else if (code === MAKEPKG_SIGNING_FAILED) {
     // The package has been built, signing it can be repeated on its own.
-    await linkLatestPackage(SYSTEM_DIR);
+    await updateRepository(SYSTEM_DIR, null);
     fail("Signing failed, the package is unsigned. Sign it with: bun run sign --sign <name>");
   } else if (code !== 0) {
     fail(`makepkg failed with exit code ${code}.`);
   }
-  await linkLatestPackage(SYSTEM_DIR);
+  await updateRepository(SYSTEM_DIR, signer);
 }
 // #endregion signing keys
 
@@ -524,7 +524,7 @@ async function linkLatestPackage(dir: string) {
     .map((name, i) => ({ name, stat: stats[i] }))
     .filter((x) => x.stat.isFile())
     .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)[0]?.name;
-  if (!newest) return;
+  if (!newest) return null;
   const link = async (name: string, target: string | null) => {
     await rm(join(dir, name), { force: true });
     if (target) await symlink(target, join(dir, name));
@@ -534,6 +534,33 @@ async function linkLatestPackage(dir: string) {
   const signed = await Bun.file(join(dir, newest + ".sig")).exists();
   await link(LATEST_PACKAGE + ".sig", signed ? newest + ".sig" : null);
   console.log(`🔗 ${LATEST_PACKAGE} → ${newest}${signed ? " (signed)" : ""}`);
+  return newest;
+}
+
+const REPOSITORY = "hyparvisor";
+const REPOSITORY_FILES = /^\/hyparvisor\.(db|files)(\.tar\.gz)?(\.sig)?$/;
+
+// A pacman repository [hyparvisor] with only the newest package, which
+// hosts update from when "bun run serve" is their update server. Signed
+// with the package, so hosts that require signatures accept it.
+async function updateRepository(dir: string, signer: Signer | null) {
+  const newest = await linkLatestPackage(dir);
+  if (!newest) return;
+  for (const x of await readdir(dir))
+    if (REPOSITORY_FILES.test("/" + x)) await rm(join(dir, x), { force: true });
+  const signed = await Bun.file(join(dir, newest + ".sig")).exists();
+  const args = ["repo-add", "--quiet"];
+  if (signer && signed) args.push("--sign", "--key", signer.key);
+  args.push(`${REPOSITORY}.db.tar.gz`, newest);
+  const proc = Bun.spawn(args, {
+    cwd: dir,
+    env: { ...process.env, ...signer?.env },
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if ((await proc.exited) !== 0) fail("repo-add failed.");
+  console.log(`🗃️  Repository [${REPOSITORY}] → ${newest}${signer && signed ? " (signed)" : ""}`);
 }
 
 const pkg = await Bun.file("./package.json").json();
@@ -568,7 +595,7 @@ switch (task) {
     break;
   case "serve": {
     const srv = Bun.serve({
-      port: 3000,
+      port: Number(process.env.PORT) || 3000,
       async fetch(req) {
         const url = new URL(req.url);
         const currentDir = import.meta.dir;
@@ -586,7 +613,11 @@ switch (task) {
                   <li><a href="/setup.sh">setup.sh</a></li>
                   ${(await Bun.file(DEBUG_PUBLIC_KEY).exists()) ? '<li><a href="/hyparvisor-debug.asc">hyparvisor-debug.asc</a></li>' : ''}
                 ${files
-                  .filter((x) => /\.pkg\.tar\.zst(\.sig)?$/.test(x))
+                  .filter(
+                    (x) =>
+                      /\.pkg\.tar\.zst(\.sig)?$/.test(x) ||
+                      REPOSITORY_FILES.test("/" + x),
+                  )
                   .map(
                     (x) => `
                   <li><a href="/${x}">${x}</a></li>
@@ -618,7 +649,8 @@ switch (task) {
 
         if (
           (url.pathname === "/setup.sh" ||
-            /\.pkg\.tar\.zst(\.sig)?$/.test(url.pathname)) &&
+            /\.pkg\.tar\.zst(\.sig)?$/.test(url.pathname) ||
+            REPOSITORY_FILES.test(url.pathname)) &&
           (await file.exists())
         ) {
           console.log(`📤 Serving: ${url.pathname} (${file.size} bytes)`);

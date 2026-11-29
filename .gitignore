@@ -17,3 +17,5 @@ node_modules
 # Secret key exports (see "Package signing" in README.md)
 hyparvisor-master*.asc
 hyparvisor-signing-*.asc
+/application/system/hyparvisor.db*
+/application/system/hyparvisor.files*
