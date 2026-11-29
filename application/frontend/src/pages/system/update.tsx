@@ -11,12 +11,15 @@ import {
   TableRow,
 } from '@/components/shadcn/ui/table';
 import { useAsyncEffect } from '@/lib/react-utils';
-import { useUpdates } from '@/lib/host-status';
+import { useHostStore, useUpdates } from '@/lib/host-status';
+import { useToast } from '@/components/shadcn/ui/use-toast';
 import { cn } from '@/lib/shadcn-utils';
 import { client } from '@/trpc-client';
 import {
+  CheckCircle2Icon,
   ExternalLinkIcon,
   Loader2Icon,
+  XCircleIcon,
   MonitorDownIcon,
   PackageCheckIcon,
   RefreshCwIcon,
@@ -24,27 +27,35 @@ import {
 import { useState } from 'react';
 import { isScrolledToBottom, scrollToBottom } from '@/lib/utils';
 
-type State = 'idle' | 'checking' | 'updating';
+type State = 'idle' | 'checking' | 'updating' | 'done';
+// How it ended: finished, failed, or it did not start at all.
+type Outcome = 'finished' | 'failed' | 'not started';
+
+// How long a started update may take to show up as running.
+const START_GRACE = 15 * 1000;
 
 export default function Update() {
   // The list is shared with the rest of the interface and checked by it.
   const updates = useUpdates();
   const packages = updates.packages ?? [];
-  const [updating, setUpdating] = useState(false);
-  const state: State = updating
-    ? 'updating'
-    : updates.checking || !updates.packages
-      ? 'checking'
-      : 'idle';
+  // An update runs or ran on this page: its log stays until "Back".
+  const [run, setRun] = useState<'updating' | Outcome | null>(null);
+  const state: State =
+    run === 'updating'
+      ? 'updating'
+      : run
+        ? 'done'
+        : updates.checking || !updates.packages
+          ? 'checking'
+          : 'idle';
   const [updateLog, setUpdateLog] = useState('');
+  const { toast } = useToast();
 
   // An update started elsewhere is still running: follow its log.
   useAsyncEffect(async () => {
     if (await client.system.isUpdating.query()) {
-      setUpdating(true);
-      await showPendingUpdates();
-      setUpdating(false);
-      await updates.check();
+      setRun('updating');
+      await followUpdate(true);
     }
   }, []);
 
@@ -93,7 +104,8 @@ export default function Update() {
                                 target="_blank"
                                 href={`https://archlinux.org/packages/${encodeURIComponent(
                                   pkg.repository
-                                )}/x86_64/${encodeURIComponent(pkg.name)}`} rel="noopener"
+                                )}/x86_64/${encodeURIComponent(pkg.name)}`}
+                                rel="noopener"
                               >
                                 {pkg.name}{' '}
                                 <ExternalLinkIcon className="inline-block h-3 w-3 opacity-25" />
@@ -155,11 +167,39 @@ export default function Update() {
           )}
         </div>
       )}
-      {state === 'updating' && (
+      {(state === 'updating' || state === 'done') && (
         <div>
-          <div className="flex items-center gap-2">
-            <Loader2Icon className="animate-spin opacity-50" />
-            <p className="">Updating system...</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {run === 'updating' ? (
+              <>
+                <Loader2Icon className="animate-spin opacity-50" />
+                <p>Updating system…</p>
+              </>
+            ) : run === 'finished' ? (
+              <>
+                <CheckCircle2Icon className="text-cyan-700 dark:text-cyan-400" />
+                <p>Update finished.</p>
+              </>
+            ) : (
+              <>
+                <XCircleIcon className="text-fuchsia-700 dark:text-fuchsia-400" />
+                <p>
+                  {run === 'failed'
+                    ? 'The update failed. The log below shows why.'
+                    : 'The update did not start. Another package manager may be running.'}
+                </p>
+              </>
+            )}
+            {run !== 'updating' && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                onClick={() => setRun(null)}
+              >
+                Back to updates
+              </Button>
+            )}
           </div>
           <pre className="m-5 whitespace-pre-wrap bg-gray-200 p-5 font-mono dark:bg-gray-800">
             {updateLog}{' '}
@@ -173,31 +213,53 @@ export default function Update() {
     await updates.check();
   }
   async function startUpdate() {
-    client.system.update.mutate().catch(console.error);
-    setUpdating(true);
     setUpdateLog('');
-    await new Promise((cb) => setTimeout(cb, 1000));
-    await showPendingUpdates();
-    setUpdating(false);
+    setRun('updating');
+    try {
+      await client.system.update.mutate();
+    } catch (exc) {
+      setRun(null);
+      toast({
+        variant: 'destructive',
+        title: 'Could not start the update',
+        description: (exc as { message?: string })?.message ?? String(exc),
+        duration: 10000,
+      });
+      return;
+    }
+    await followUpdate(false);
+  }
+
+  // Shows the log while the update runs. A just started update may need a
+  // moment to show up as running; one that was running already counts as
+  // seen. Ends with how it went, and refreshes the updates and the notices.
+  async function followUpdate(seen: boolean) {
+    const started = Date.now();
+    let offset = 0;
+    for (;;) {
+      const running = await client.system.isUpdating.query().catch(() => true);
+      if (running) seen = true;
+      // Until the new update runs, the file still holds the last log.
+      if (seen) {
+        const newLogs = await client.system.getUpdateStatus
+          .query({ start: offset })
+          .catch(() => '');
+        if (newLogs) {
+          offset += newLogs.length;
+          // Follow the log, unless the user scrolled up to read.
+          const atBottom = isScrolledToBottom();
+          setUpdateLog((prevLog) => prevLog + newLogs);
+          if (atBottom) setTimeout(() => scrollToBottom('bottom'), 0);
+        }
+      }
+      if (!running && (seen || Date.now() - started > START_GRACE)) break;
+      await new Promise((cb) => setTimeout(cb, 1000));
+    }
     // Also clears the update notice in the header.
     await updates.check();
-  }
-  async function showPendingUpdates() {
-    let isUpdating = true;
-    let currentLogOffset = 0;
-    do {
-      const newLogs = await client.system.getUpdateStatus.query({
-        start: currentLogOffset,
-      });
-      if (newLogs) {
-        currentLogOffset += newLogs.length;
-        // Follow the log, unless the user scrolled up to read.
-        const atBottom = isScrolledToBottom();
-        setUpdateLog((prevLog) => prevLog + newLogs);
-        if (atBottom) setTimeout(() => scrollToBottom('bottom'), 0);
-      }
-      isUpdating = await client.system.isUpdating.query();
-      if (isUpdating) await new Promise((cb) => setTimeout(cb, 1000));
-    } while (isUpdating);
+    const failed = (useHostStore.getState().messages ?? []).some(
+      (x) => x.kind === 'update-failed'
+    );
+    setRun(!seen ? 'not started' : failed ? 'failed' : 'finished');
   }
 }
