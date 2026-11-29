@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import { TRPCError } from '@trpc/server';
@@ -20,7 +21,9 @@ export async function refuseInSnapshot() {
 
 // The update service runs from its snapshot to the cleanup of the package
 // cache; pacman itself runs only in some of these steps. A pacman started
-// by hand counts as well.
+// by hand counts as well: it holds the lock of the package database, as
+// hyparvisor-update.service checks it. checkupdates does not count, it
+// syncs a copy of the database of its own.
 export async function isUpdating() {
   const service = await execFileAsync('systemctl', [
     'show',
@@ -33,10 +36,5 @@ export async function isUpdating() {
   );
   if (['activating', 'active', 'deactivating', 'reloading'].includes(service))
     return true;
-  try {
-    const response = await execFileAsync('pgrep', ['-x', 'pacman']);
-    return response.stdout.trim() !== '';
-  } catch {
-    return false;
-  }
+  return existsSync('/var/lib/pacman/db.lck');
 }
