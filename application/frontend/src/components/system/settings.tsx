@@ -21,6 +21,9 @@ type TimeSettings = Awaited<
   ReturnType<typeof client.host.getTimeSettings.query>
 >;
 type VncSettings = Awaited<ReturnType<typeof client.host.getVncSettings.query>>;
+type UpdateServer = Awaited<
+  ReturnType<typeof client.host.getUpdateServer.query>
+>;
 type SessionLength = Awaited<
   ReturnType<typeof client.host.getSessionLength.query>
 >;
@@ -51,6 +54,7 @@ export function Settings() {
         <TimeRow canEdit={administrator} />
         <SessionRow canEdit={administrator} />
         <VncRow canEdit={administrator} />
+        <UpdateServerRow canEdit={administrator} />
       </div>
       {!administrator && (
         <p className="text-xs text-muted-foreground">
@@ -594,6 +598,170 @@ function VncRow({ canEdit }: { canEdit: boolean }) {
         })
       }
       saveDisabled={address === settings?.address && differing.length === 0}
+    />
+  );
+}
+
+const SERVER =
+  /^https?:\/\/([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?(\/[A-Za-z0-9._~%/-]*)?$/;
+type ServerChoice = 'off' | 'github' | 'custom';
+const SERVER_CHOICES: { value: ServerChoice; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'github', label: 'GitHub releases' },
+  { value: 'custom', label: 'Other server…' },
+];
+
+// Where the system update gets new versions of Hyparvisor: the latest
+// GitHub release, or a build machine running "bun run serve".
+function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
+  const [settings, setSettings] = useState<UpdateServer | null>(null);
+  const [choice, setChoice] = useState<ServerChoice>('off');
+  const [url, setUrl] = useState('');
+  const [signed, setSigned] = useState(true);
+  const checkUpdates = useHostStore((x) => x.checkUpdates);
+  const editor = useEditor();
+  useEffect(() => {
+    client.host.getUpdateServer.query().then(setSettings, () => {});
+  }, []);
+
+  const choiceOf = (x: UpdateServer): ServerChoice =>
+    !x.server ? 'off' : x.server === x.github ? 'github' : 'custom';
+  const server =
+    choice === 'off' ? null : choice === 'github' ? settings?.github : url;
+  const effectiveSigned = choice !== 'custom' || signed;
+  const valid = choice !== 'custom' || SERVER.test(url);
+  const unchanged =
+    !!settings &&
+    (server ?? null) === settings.server &&
+    (server === null || effectiveSigned === settings.signed);
+
+  return (
+    <Row
+      label="Hyparvisor updates"
+      hint="Where the system update gets new versions of Hyparvisor"
+      canEdit={canEdit && settings !== null}
+      editing={editor.editing}
+      onEdit={() => {
+        setChoice(choiceOf(settings!));
+        setUrl(
+          settings!.server && settings!.server !== settings!.github
+            ? settings!.server
+            : ''
+        );
+        setSigned(settings!.signed);
+        editor.open();
+      }}
+      value={
+        settings ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {!settings.server ? (
+              <span className="text-muted-foreground">
+                Off, Hyparvisor is updated by hand
+              </span>
+            ) : settings.server === settings.github ? (
+              <span>GitHub releases</span>
+            ) : (
+              <span className="break-all font-mono">{settings.server}</span>
+            )}
+            {settings.server &&
+              (settings.signed ? (
+                <Pill tone="ok" dot>
+                  Signed packages only
+                </Pill>
+              ) : (
+                <Pill
+                  tone="attention"
+                  title="Packages are installed without checking their signature."
+                >
+                  Unsigned test builds
+                </Pill>
+              ))}
+          </div>
+        ) : (
+          <span className="text-muted-foreground">…</span>
+        )
+      }
+      editor={
+        <>
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label="Update server"
+          >
+            {SERVER_CHOICES.map((x) => (
+              <Button
+                key={x.value}
+                type="button"
+                size="sm"
+                variant="outline"
+                role="radio"
+                aria-checked={choice === x.value}
+                className={cn(
+                  choice === x.value &&
+                    'border-foreground ring-1 ring-foreground'
+                )}
+                onClick={() => setChoice(x.value)}
+              >
+                {x.label}
+              </Button>
+            ))}
+          </div>
+          {choice === 'custom' && (
+            <>
+              <Label htmlFor="system-update-server" className="sr-only">
+                Server address
+              </Label>
+              <Input
+                id="system-update-server"
+                className="max-w-md font-mono"
+                placeholder="http://build-machine:3000"
+                value={url}
+                autoFocus
+                onChange={(e) => setUrl(e.target.value.trim())}
+              />
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="system-update-unsigned"
+                  checked={!signed}
+                  onCheckedChange={(x) => setSigned(!x)}
+                />
+                <Label htmlFor="system-update-unsigned">
+                  Accept unsigned test builds
+                </Label>
+              </div>
+            </>
+          )}
+          <p className="max-w-prose text-xs text-muted-foreground">
+            {choice === 'off'
+              ? 'Hyparvisor stays at its version until you install a new package by hand.'
+              : choice === 'github'
+                ? 'The system update installs the latest release, signed by its workflow.'
+                : !valid && url
+                  ? 'Enter an http or https address, such as http://build-machine:3000 for bun run serve.'
+                  : signed
+                    ? 'A pacman repository [hyparvisor], such as bun run serve on a build machine. Its packages must be signed by a key this host trusts.'
+                    : 'Packages are installed as root without checking their signature: whoever controls the server or the network in between can take over the host. Use this only for test builds.'}{' '}
+            {choice !== 'off' &&
+              'While the server cannot be reached, checking for updates and the system update fail.'}
+          </p>
+        </>
+      }
+      saving={editor.saving}
+      error={editor.error}
+      onCancel={editor.close}
+      onSave={() =>
+        editor.save(async () => {
+          setSettings(
+            await client.host.setUpdateServer.mutate({
+              server: server ?? null,
+              signed: effectiveSigned,
+            })
+          );
+          // The updates now include Hyparvisor, or no longer do.
+          checkUpdates();
+        })
+      }
+      saveDisabled={!valid || unchanged}
     />
   );
 }
