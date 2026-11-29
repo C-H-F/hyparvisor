@@ -43,6 +43,15 @@ sudo systemctl enable --now hyparvisor
 
 Hyparvisor listens on port 80. Log in as `root`. You have to choose a new password at the first login.
 
+### 3. Keep Hyparvisor up to date
+
+Under *System → Settings → Hyparvisor updates*, choose where new versions come from. The system update on *System → Updates* then updates Hyparvisor together with the other packages, with the same boot snapshot beforehand.
+
+- **GitHub releases**: the latest release of this repository, signed by its workflow.
+- **Other server**: a pacman repository `[hyparvisor]`, such as `bun run serve` on a build machine (`http://<build-machine>:3000`). `bun run deploy` and `bun run sign` keep the repository in `application/system` up to date with the newest package. Its packages must be signed by a key the host trusts, such as the [debug key](#debug-key). *Accept unsigned test builds* skips the check. Use it only for tests: whoever controls the server or the network in between can then install anything as root.
+
+The setting adds the repository to `/etc/pacman.conf`, so `pacman -Syu` updates Hyparvisor as well. While the server cannot be reached, checking for updates and the system update fail.
+
 ## Security
 
 Hyparvisor is meant for **one administrator in a trusted network**, such as a home lab. Keep this in mind before you put it anywhere else:
