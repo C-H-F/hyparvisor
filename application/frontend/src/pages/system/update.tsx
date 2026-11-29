@@ -34,6 +34,23 @@ type Outcome = 'finished' | 'failed' | 'not started';
 // How long a started update may take to show up as running.
 const START_GRACE = 15 * 1000;
 
+// An update started in this browser window keeps its log open, also on
+// later visits, until "Back to updates".
+const KEEP_LOG = 'hyparvisor-update-log';
+function keepLog(keep: boolean) {
+  try {
+    if (keep) sessionStorage.setItem(KEEP_LOG, '1');
+    else sessionStorage.removeItem(KEEP_LOG);
+  } catch {}
+}
+function logKept() {
+  try {
+    return sessionStorage.getItem(KEEP_LOG) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function Update() {
   // The list is shared with the rest of the interface and checked by it.
   const updates = useUpdates();
@@ -53,11 +70,14 @@ export default function Update() {
   const [newVersion, setNewVersion] = useState(false);
   const { toast } = useToast();
 
-  // An update started elsewhere is still running: follow its log.
+  // An update is still running: follow its log. One started in this
+  // window shows how it ended.
   useAsyncEffect(async () => {
     if (await client.system.isUpdating.query()) {
       setRun('updating');
       await followUpdate(true);
+    } else if (logKept()) {
+      await showLastLog();
     }
   }, []);
 
@@ -146,6 +166,9 @@ export default function Update() {
                 <Button onClick={checkForUpdates}>
                   <RefreshCwIcon className="mr-3" /> Check for updates
                 </Button>
+                <Button variant="link" onClick={showLastLog}>
+                  Show the last update log
+                </Button>
                 <span className="flex-grow"></span>
 
                 <Button
@@ -164,6 +187,9 @@ export default function Update() {
               </p>
               <Button onClick={checkForUpdates} className="mt-10">
                 <RefreshCwIcon className="mr-3" /> Check again
+              </Button>
+              <Button variant="link" className="mt-2" onClick={showLastLog}>
+                Show the last update log
               </Button>
             </div>
           )}
@@ -206,7 +232,10 @@ export default function Update() {
                 variant="outline"
                 size="sm"
                 className={cn(!(run === 'finished' && newVersion) && 'ml-auto')}
-                onClick={() => setRun(null)}
+                onClick={() => {
+                  keepLog(false);
+                  setRun(null);
+                }}
               >
                 Back to updates
               </Button>
@@ -227,9 +256,11 @@ export default function Update() {
     setUpdateLog('');
     setNewVersion(packages.some((x) => x.name === 'hyparvisor'));
     setRun('updating');
+    keepLog(true);
     try {
       await client.system.update.mutate();
     } catch (exc) {
+      keepLog(false);
       setRun(null);
       toast({
         variant: 'destructive',
@@ -240,6 +271,36 @@ export default function Update() {
       return;
     }
     await followUpdate(false);
+  }
+
+  // The log of the last update and how it ended.
+  async function showLastLog() {
+    let log = '';
+    try {
+      log = await client.system.getUpdateStatus.query({ start: 0 });
+    } catch (exc) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not read the update log',
+        description: (exc as { message?: string })?.message ?? String(exc),
+      });
+      return;
+    }
+    if (!log) {
+      keepLog(false);
+      toast({ title: 'There is no update log yet.' });
+      return;
+    }
+    // Whether it failed comes with the messages of the host.
+    await useHostStore.getState().loadMessages();
+    setUpdateLog(log);
+    setRun(failedLast() ? 'failed' : 'finished');
+  }
+
+  function failedLast() {
+    return (useHostStore.getState().messages ?? []).some(
+      (x) => x.kind === 'update-failed'
+    );
   }
 
   // Shows the log while the update runs. A just started update may need a
@@ -269,9 +330,6 @@ export default function Update() {
     }
     // Also clears the update notice in the header.
     await updates.check();
-    const failed = (useHostStore.getState().messages ?? []).some(
-      (x) => x.kind === 'update-failed'
-    );
-    setRun(!seen ? 'not started' : failed ? 'failed' : 'finished');
+    setRun(!seen ? 'not started' : failedLast() ? 'failed' : 'finished');
   }
 }
