@@ -49,6 +49,8 @@ export default function Update() {
           ? 'checking'
           : 'idle';
   const [updateLog, setUpdateLog] = useState('');
+  // The update replaces Hyparvisor itself: this page is the old version.
+  const [newVersion, setNewVersion] = useState(false);
   const { toast } = useToast();
 
   // An update started elsewhere is still running: follow its log.
@@ -190,11 +192,20 @@ export default function Update() {
                 </p>
               </>
             )}
+            {run === 'finished' && newVersion && (
+              <Button
+                size="sm"
+                className="ml-auto"
+                onClick={() => window.location.reload()}
+              >
+                Load the new version of Hyparvisor
+              </Button>
+            )}
             {run !== 'updating' && (
               <Button
                 variant="outline"
                 size="sm"
-                className="ml-auto"
+                className={cn(!(run === 'finished' && newVersion) && 'ml-auto')}
                 onClick={() => setRun(null)}
               >
                 Back to updates
@@ -214,6 +225,7 @@ export default function Update() {
   }
   async function startUpdate() {
     setUpdateLog('');
+    setNewVersion(packages.some((x) => x.name === 'hyparvisor'));
     setRun('updating');
     try {
       await client.system.update.mutate();
