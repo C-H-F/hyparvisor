@@ -31,6 +31,12 @@ pre_remove() {
     systemctl disable hyparvisor
   fi
 
+  # The repository Hyparvisor updated itself from, see update-server.sh.
+  if [ -x /usr/lib/hyparvisor/scripts/update-server.sh ]; then
+    /usr/lib/hyparvisor/scripts/update-server.sh off \
+      || echo "⚠️ Warning: Could not remove the repository [hyparvisor] from pacman.conf."
+  fi
+
   # Cleanup /etc/pacman.conf. Remove hyparvisor_local repository from pacman.
   SCRIPT_PATH="/usr/lib/hyparvisor/scripts/manage-repo.sh"
   if [ -x "$SCRIPT_PATH" ]; then

@@ -54,3 +54,8 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/vm-state.sh write *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh hostname *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh timezone *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh ntp *
+
+# The server Hyparvisor updates itself from, a pacman repository.
+# update-server.sh checks the address.
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/update-server.sh set *
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/update-server.sh off
