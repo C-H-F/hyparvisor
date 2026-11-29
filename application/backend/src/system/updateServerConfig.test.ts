@@ -4,7 +4,7 @@ import {
   parseSubkeys,
   parseUpdateServer,
   serverUrl,
-} from './updateServer.js';
+} from './updateServerConfig.js';
 
 const pacmanConf = `[options]
 Architecture = auto
