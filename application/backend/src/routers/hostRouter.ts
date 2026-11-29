@@ -26,6 +26,7 @@ import {
 } from '../system/hostOverview.js';
 import {
   getUpdateServer,
+  markUpdateServerDecided,
   serverUrl,
   setUpdateServer,
   updateServer,
@@ -362,7 +363,7 @@ export const hostRouter = trpc.router({
         summary:
           'Sets the server the system update gets new versions of Hyparvisor from.',
         description:
-          'A pacman repository [hyparvisor], such as the latest GitHub release or `bun run serve`. `server: null` turns it off. `signed: false` installs packages without checking their signature, for test builds only.',
+          'A pacman repository [hyparvisor], such as the latest GitHub release or `bun run serve`. `server: null` turns it off. `signed: false` installs packages without checking their signature, for test builds only. Every change, also turning it off, counts as the decision of an administrator: the dashboard stops asking.',
         protect: true,
       },
     })
@@ -376,6 +377,8 @@ export const hostRouter = trpc.router({
           message: 'An update is running. Change the server when it is done.',
         });
       await change(() => setUpdateServer(input.server, input.signed));
+      // Also "off" is a choice, the dashboard stops asking.
+      markUpdateServerDecided();
       return getUpdateServer();
     }),
   //#endregion setUpdateServer

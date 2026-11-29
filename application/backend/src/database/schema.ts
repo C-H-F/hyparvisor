@@ -55,7 +55,9 @@ export const sessions = sqliteTable('session', {
 export type SSession = InferSelectModel<typeof sessions>;
 
 export const keyValues = sqliteTable('key_value', {
-  key: text('k', { enum: ['session_timeout', 'vnc_listen'] }).primaryKey(),
+  key: text('k', {
+    enum: ['session_timeout', 'vnc_listen', 'update_server_decided'],
+  }).primaryKey(),
   value: text('v').notNull(),
 });
 export type SKeyValue = InferSelectModel<typeof keyValues>;

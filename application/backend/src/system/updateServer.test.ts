@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { parseUpdateServer, serverUrl } from './updateServer.js';
+import {
+  parseGithubKey,
+  parseSubkeys,
+  parseUpdateServer,
+  serverUrl,
+} from './updateServer.js';
 
 const pacmanConf = `[options]
 Architecture = auto
@@ -54,5 +59,47 @@ describe('serverUrl', () => {
       'ftp://a',
     ])
       expect(serverUrl.safeParse(x).success).toBe(false);
+  });
+});
+
+const MASTER = '89061F8FC107B99D72AAAF50714C4CC65C4E1E2A';
+const GITHUB = '922D2671C5D6382BFC6D33B1B27E882ADDB45B9A';
+// gpg --with-colons --list-keys of a host from setup.sh.
+const keyring = (pub: string, withGithub = true) =>
+  [
+    `pub:${pub}:255:22:714C4CC65C4E1E2A:1794174245:::-:::cSC:::::ed25519::`,
+    `fpr:::::::::${MASTER}:`,
+    'sub:f:255:22:E0D1EFF2FA4D8DEA:1794174372:1825710372:::::s:::::ed25519::',
+    'fpr:::::::::B3AD4E11BD584F04438140A2E0D1EFF2FA4D8DEA:',
+    ...(withGithub
+      ? [
+          'sub:f:255:22:B27E882ADDB45B9A:1794174869:1825710869:::::s:::::ed25519::',
+          `fpr:::::::::${GITHUB}:`,
+        ]
+      : []),
+  ].join('\n');
+
+describe('parseGithubKey', () => {
+  test('trusts a valid master key with its github subkey', () => {
+    expect(parseGithubKey(keyring('f'), MASTER, GITHUB)).toBe('trusted');
+  });
+  test('asks for the subkey when pacman does not know it yet', () => {
+    expect(parseGithubKey(keyring('f', false), MASTER, GITHUB)).toBe(
+      'missing-subkey'
+    );
+  });
+  test('needs a trusted master key', () => {
+    expect(parseGithubKey(keyring('-'), MASTER, GITHUB)).toBe('untrusted');
+    expect(parseGithubKey('', MASTER, GITHUB)).toBe('untrusted');
+  });
+});
+
+describe('parseSubkeys', () => {
+  test('reads the master and the github subkey', () => {
+    expect(
+      parseSubkeys(
+        `# Signing subkeys of ${MASTER}: <name> <fingerprint>\ngitea B3AD4E11BD584F04438140A2E0D1EFF2FA4D8DEA\ngithub ${GITHUB}\n`
+      )
+    ).toEqual({ master: MASTER, github: GITHUB });
   });
 });

@@ -17,6 +17,7 @@ import {
   storageMessages,
   updateFailedMessages,
   updateMessages,
+  updateServerMessages,
   vmMessages,
 } from '../../system/messages.js';
 import { execFileAsync } from './common.js';
@@ -137,6 +138,7 @@ export const hostRouter = trpc.router({
         rebootMessages,
         bootMessages,
         updateFailedMessages,
+        updateServerMessages,
         diskMessages,
         storageMessages,
         vmMessages,

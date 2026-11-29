@@ -15,6 +15,7 @@ import {
   storageHasFiles,
   storageSetupFailed,
 } from './storage.js';
+import { isUpdateServerDecided } from './updateServer.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -56,6 +57,23 @@ export function updateMessages(updates: UpdateSummary): Message[] {
       text: updates.packages.join(', ') + more,
       link: '/system/update',
       time: updates.checkedAt,
+    },
+  ];
+}
+
+// Until an administrator chose where new versions of Hyparvisor come from,
+// or chose to keep it off.
+export async function updateServerMessages(): Promise<Message[]> {
+  if (await isUpdateServerDecided()) return [];
+  return [
+    {
+      id: 'app-updates',
+      kind: 'app-updates',
+      severity: 'info',
+      title: 'Hyparvisor is not updated',
+      text: 'Choose whether the system update also installs new versions of Hyparvisor, for example from the GitHub releases.',
+      link: '/',
+      time: null,
     },
   ];
 }
