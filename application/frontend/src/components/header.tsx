@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/shadcn/ui/button';
 import {
   ArrowRight,
+  CloudDownload,
   FolderX,
   HardDrive,
   History,
@@ -35,6 +36,7 @@ type Message = HostMessage;
 
 const messageIcons: Record<string, LucideIcon> = {
   updates: PackageOpen,
+  'app-updates': CloudDownload,
   'update-failed': PackageX,
   reboot: PowerIcon,
   'boot-fallback': LifeBuoy,

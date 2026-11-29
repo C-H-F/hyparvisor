@@ -13,6 +13,7 @@ import { HostHead } from '@/components/dashboard/host-head';
 import { CpuTile, MemoryTile } from '@/components/dashboard/cpu-memory';
 import { DisksTile, NetworkTile } from '@/components/dashboard/network-disks';
 import { PinnedVms } from '@/components/dashboard/pinned-vms';
+import { AppUpdatesCard } from '@/components/dashboard/app-updates';
 import {
   AllocationTile,
   TodayTile,
@@ -71,6 +72,7 @@ export default function Dashboard() {
         </div>
         <div className="dash-grid">
           <HostHead />
+          <AppUpdatesCard />
           <CpuTile metrics={metrics} />
           <MemoryTile metrics={metrics} />
           <NetworkTile metrics={metrics} />

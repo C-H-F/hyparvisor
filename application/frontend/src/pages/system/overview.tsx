@@ -4,12 +4,19 @@ import { Maintenance } from '@/components/system/maintenance';
 import { Pill } from '@/components/system/parts';
 import { Settings } from '@/components/system/settings';
 import { hostStatus, useHostMessages } from '@/lib/host-status';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 
 // The installation of the host: what needs to be done, and its basic
 // settings. The load of the host is on the dashboard.
 export default function SystemOverview() {
   const messages = useHostMessages();
   const status = hostStatus(messages);
+  // Links like /system#settings, from the dashboard and the messages.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
   return (
     <StandardLayout>
       <div className="flex max-w-7xl flex-col gap-7">

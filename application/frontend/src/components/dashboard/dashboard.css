@@ -69,6 +69,21 @@
   border-radius: 14px;
   background: var(--dash-card);
 }
+/* The question whether Hyparvisor updates itself: tinted like a notice. */
+.app-updates {
+  border-color: color-mix(in srgb, #0ea5e9 45%, var(--dash-line));
+  background: color-mix(in srgb, #0ea5e9 7%, var(--dash-card));
+}
+.app-updates__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #0ea5e9 16%, var(--dash-card));
+  color: color-mix(in srgb, #0ea5e9 75%, var(--dash-ink));
+}
 .dash-label {
   font-size: 12px;
   color: var(--dash-mute);

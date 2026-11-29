@@ -20,6 +20,7 @@ type Tone = 'ok' | 'warn' | 'bad' | 'neutral';
 // The short word of a message on the dashboard.
 const todoLabels: Record<string, string> = {
   updates: 'Update',
+  'app-updates': 'Hyparvisor',
   'update-failed': 'Update',
   reboot: 'Restart',
   'boot-fallback': 'Recovery',
