@@ -33,7 +33,7 @@ pre_remove() {
 
   # The repository Hyparvisor updated itself from, see update-server.sh.
   if [ -x /usr/lib/hyparvisor/scripts/update-server.sh ]; then
-    /usr/lib/hyparvisor/scripts/update-server.sh off \
+    /usr/lib/hyparvisor/scripts/update-server.sh uninstall \
       || echo "⚠️ Warning: Could not remove the repository [hyparvisor] from pacman.conf."
   fi
 
@@ -45,6 +45,10 @@ pre_remove() {
     echo "⚠️ Warning: Cleanup script not found. Skipping pacman.conf cleanup."
   fi
 }
+# Leaves the host as Hyparvisor found it. What the administrator made with
+# it stays: the VMs and their storage, mounted drives, network settings,
+# boot snapshots and the features, which are packages of their own. The
+# user hyparvisor stays too, so its ids are never given to someone else.
 post_remove() {
   # Cleanup /var/lib/hyparvisor/repo
   if [ -d "/var/lib/hyparvisor/repo" ]; then
@@ -53,5 +57,23 @@ post_remove() {
   fi
   if [ -f "/var/log/hyparvisor-update.log" ]; then
     rm -f /var/log/hyparvisor-update.log
+  fi
+
+  # Users, sessions and settings of the web interface
+  rm -f /var/lib/hyparvisor/hyparvisor.db /var/lib/hyparvisor/hyparvisor.db-wal \
+    /var/lib/hyparvisor/hyparvisor.db-shm /var/lib/hyparvisor/hyparvisor.db-journal
+
+  # The main system, if the recovery page mounted it
+  # rmdir only: should the unmount fail, the main system must not be deleted.
+  if mountpoint -q /run/hyparvisor/main-system 2>/dev/null; then
+    umount /run/hyparvisor/main-system || true
+  fi
+  rmdir /run/hyparvisor/main-system /run/hyparvisor 2>/dev/null || true
+
+  echo "   - Kept the VMs and /var/lib/hyparvisor/storage, drives, network settings and boot snapshots."
+  local features
+  features="$(pacman -Qq 2>/dev/null | grep '^hyparvisor-feature-' || true)"
+  if [ -n "$features" ]; then
+    echo "   - Kept the features. Remove them with: pacman -Rs" $features
   fi
 }

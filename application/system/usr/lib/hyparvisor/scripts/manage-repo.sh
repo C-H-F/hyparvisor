@@ -49,6 +49,9 @@ remove_repo() {
   if [ -d "$REPO_DIR" ]; then
     rm -rf "$REPO_DIR"
   fi
+
+  # The copy of the repository database pacman synced
+  rm -f /var/lib/pacman/sync/hyparvisor-local.db /var/lib/pacman/sync/hyparvisor-local.db.sig
 }
 
 case "$CMD" in

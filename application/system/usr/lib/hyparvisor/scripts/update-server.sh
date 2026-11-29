@@ -6,6 +6,10 @@
 #
 #   update-server.sh set <url> signed|unsigned
 #   update-server.sh off
+#   update-server.sh uninstall
+#
+# uninstall is off while pacman runs, from the removal of the package.
+# sudoers does not allow it to Hyparvisor.
 #
 # Hyparvisor may run this with sudo, so the URL is checked here: http or
 # https, a host, an optional port and path, nothing pacman would read as
@@ -25,7 +29,7 @@ die() {
 }
 
 usage() {
-  echo "Usage: $0 set <url> signed|unsigned | off"
+  echo "Usage: $0 set <url> signed|unsigned | off | uninstall"
   exit 2
 }
 
@@ -33,7 +37,9 @@ usage() {
 [ $# -ge 1 ] || usage
 
 # pacman reads its configuration while it runs.
-[ ! -e /var/lib/pacman/db.lck ] || die "pacman is running, try again when it is done."
+if [ "$1" != uninstall ] && [ -e /var/lib/pacman/db.lck ]; then
+  die "pacman is running, try again when it is done."
+fi
 
 # Changes pacman.conf as a whole, so a failure never leaves half of it.
 edit_pacman_conf() {
@@ -80,7 +86,7 @@ EOF
   mv -f -- "$tmp" "$REPO_CONF"
   grep -Fqx "$SECTION_LINE" "$PACMAN_CONF" || edit_pacman_conf with_section
   ;;
-off)
+off | uninstall)
   [ $# = 1 ] || usage
   if grep -Fqx -e "$SECTION_LINE" -e "$INCLUDE_LINE" "$PACMAN_CONF"; then
     edit_pacman_conf without_section
