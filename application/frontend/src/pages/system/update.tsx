@@ -277,7 +277,7 @@ export default function Update() {
   async function showLastLog() {
     let log = '';
     try {
-      log = await client.system.getUpdateStatus.query({ start: 0 });
+      log = (await client.system.getUpdateStatus.query({ start: 0 })).log;
     } catch (exc) {
       toast({
         variant: 'destructive',
@@ -312,16 +312,19 @@ export default function Update() {
     for (;;) {
       const running = await client.system.isUpdating.query().catch(() => true);
       if (running) seen = true;
-      // Until the new update runs, the file still holds the last log.
+      // The backend holds back the log of the update before, until the
+      // running one has emptied the file.
       if (seen) {
-        const newLogs = await client.system.getUpdateStatus
+        const part = await client.system.getUpdateStatus
           .query({ start: offset })
-          .catch(() => '');
-        if (newLogs) {
-          offset += newLogs.length;
+          .catch(() => null);
+        if (part && (part.log || part.reset)) {
+          offset = part.next;
           // Follow the log, unless the user scrolled up to read.
           const atBottom = isScrolledToBottom();
-          setUpdateLog((prevLog) => prevLog + newLogs);
+          setUpdateLog((prevLog) =>
+            part.reset ? part.log : prevLog + part.log
+          );
           if (atBottom) setTimeout(() => scrollToBottom('bottom'), 0);
         }
       }
