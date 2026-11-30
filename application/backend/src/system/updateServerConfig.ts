@@ -38,9 +38,13 @@ export function parseUpdateServer(
   repoConf: string | null,
   pacmanConf: string
 ): Pick<UpdateServer, 'server' | 'signed'> {
-  const included = pacmanConf
-    .split('\n')
-    .some((x) => x.trim() === '[hyparvisor]');
+  // The block of pacman-repo.sh: the section and the include of the file.
+  const lines = pacmanConf.split('\n').map((x) => x.trim());
+  const at = lines.indexOf('[hyparvisor]');
+  const included =
+    at >= 0 &&
+    lines.slice(at + 1).find((x) => x !== '') ===
+      'Include = /etc/pacman.d/hyparvisor-update.conf';
   const value = (key: string) =>
     repoConf
       ?.split('\n')

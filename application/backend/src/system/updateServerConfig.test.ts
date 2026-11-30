@@ -38,6 +38,13 @@ describe('parseUpdateServer', () => {
     expect(
       parseUpdateServer(repoConf('Never'), '[core]\nInclude = x\n')
     ).toEqual({ server: null, signed: true });
+    // A section of that name that Hyparvisor did not write.
+    expect(
+      parseUpdateServer(
+        repoConf('Never'),
+        '[core]\nInclude = x\n\n[hyparvisor]\nServer = http://elsewhere\n'
+      )
+    ).toEqual({ server: null, signed: true });
   });
 });
 
