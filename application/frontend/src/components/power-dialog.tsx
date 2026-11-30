@@ -10,6 +10,7 @@ import { Button } from '@/components/shadcn/ui/button';
 import { Input } from '@/components/shadcn/ui/input';
 import { Label } from '@/components/shadcn/ui/label';
 import { client } from '@/trpc-client';
+import { cn } from '@/lib/shadcn-utils';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -99,6 +100,9 @@ export default function PowerDialog({
   const [error, setError] = useState('');
   const [runningVms, setRunningVms] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
+  // The confirmation word was typed wrong: the dialog stays open to fix it.
+  const [mistyped, setMistyped] = useState(false);
+  const confirmInput = useRef<HTMLInputElement>(null);
   // When the host was started before the restart.
   const bootedAt = useRef<string | null>(null);
 
@@ -107,6 +111,7 @@ export default function PowerDialog({
     setPhase('confirm');
     setError('');
     setTyped('');
+    setMistyped(false);
     client.vm.list
       .query()
       .then((vms) =>
@@ -152,9 +157,11 @@ export default function PowerDialog({
   const name = hostname ?? 'the host';
 
   const confirm = async () => {
-    // Without the confirmation word, powering off is cancelled.
+    // Powering off needs the confirmation word; a typo can be fixed.
     if (action === 'poweroff' && typed.trim() !== POWEROFF_WORD) {
-      onClose();
+      setMistyped(true);
+      confirmInput.current?.focus();
+      confirmInput.current?.select();
       return;
     }
     setPhase('sending');
@@ -204,13 +211,34 @@ export default function PowerDialog({
                 </Label>
                 <Input
                   id="poweroff-confirm"
+                  ref={confirmInput}
                   autoComplete="off"
                   autoFocus
                   spellCheck={false}
                   value={typed}
                   disabled={busy}
-                  onChange={(event) => setTyped(event.target.value)}
+                  aria-invalid={mistyped}
+                  aria-describedby={mistyped ? 'poweroff-mistyped' : undefined}
+                  className={cn(
+                    mistyped &&
+                      'border-destructive focus-visible:ring-destructive'
+                  )}
+                  onChange={(event) => {
+                    setTyped(event.target.value);
+                    setMistyped(false);
+                  }}
                 />
+                {mistyped && (
+                  <p
+                    id="poweroff-mistyped"
+                    className="text-sm text-destructive"
+                    role="alert"
+                  >
+                    {typed.trim()
+                      ? `“${typed.trim()}” does not match. Type ${POWEROFF_WORD} to power off.`
+                      : `Type ${POWEROFF_WORD} to power off.`}
+                  </p>
+                )}
               </form>
             )}
             <DialogFooter>
