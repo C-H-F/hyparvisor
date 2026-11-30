@@ -72,7 +72,7 @@ export async function updateServerMessages(): Promise<Message[]> {
       severity: 'info',
       title: 'Hyparvisor is not updated',
       text: 'Choose whether the system update also installs new versions of Hyparvisor, for example from the GitHub releases.',
-      link: '/system#settings',
+      link: '/system#update-server',
       time: null,
     },
   ];
