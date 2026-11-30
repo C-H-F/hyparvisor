@@ -26,11 +26,16 @@ async function installedBundle() {
 
 const running = runningBundle();
 
+// Whether the server has another interface than this tab.
+export async function isNewVersionInstalled() {
+  if (!running) return false;
+  const installed = await installedBundle().catch(() => null);
+  return !!installed && installed !== running;
+}
+
 // A message for the header, or null while this tab is up to date.
 export async function newVersionMessage(): Promise<HostMessage | null> {
-  if (!running) return null;
-  const installed = await installedBundle().catch(() => null);
-  if (!installed || installed === running) return null;
+  if (!(await isNewVersionInstalled())) return null;
   return {
     id: NEW_VERSION_KIND,
     kind: NEW_VERSION_KIND,

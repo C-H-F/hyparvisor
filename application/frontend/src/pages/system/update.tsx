@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { isScrolledToBottom, scrollToBottom } from '@/lib/utils';
+import { isNewVersionInstalled } from '@/lib/new-version';
 
 type State = 'idle' | 'checking' | 'updating' | 'done';
 // How it ended: finished, failed, or it did not start at all.
@@ -33,6 +34,25 @@ type Outcome = 'finished' | 'failed' | 'not started';
 
 // How long a started update may take to show up as running.
 const START_GRACE = 15 * 1000;
+// How often a running update checks whether it installed a new interface.
+const VERSION_CHECK = 5 * 1000;
+
+type LogPart = { log: string; next: number; reset: boolean };
+
+// The log from byte start on. Hyparvisor before r520 returned only the
+// text; while an update replaces it, this page may talk to it briefly.
+async function readLog(start: number): Promise<LogPart> {
+  const part: LogPart | string = await client.system.getUpdateStatus.query({
+    start,
+  });
+  if (typeof part === 'string')
+    return {
+      log: part,
+      next: start + new TextEncoder().encode(part).length,
+      reset: false,
+    };
+  return part;
+}
 
 // An update started in this browser window keeps its log open, also on
 // later visits, until "Back to updates".
@@ -72,8 +92,10 @@ export default function Update() {
 
   // An update is still running: follow its log. One started in this
   // window shows how it ended.
+  // While Hyparvisor restarts after updating itself, an update started
+  // here counts as running.
   useAsyncEffect(async () => {
-    if (await client.system.isUpdating.query()) {
+    if (await client.system.isUpdating.query().catch(() => logKept())) {
       setRun('updating');
       await followUpdate(true);
     } else if (logKept()) {
@@ -277,7 +299,7 @@ export default function Update() {
   async function showLastLog() {
     let log = '';
     try {
-      log = (await client.system.getUpdateStatus.query({ start: 0 })).log;
+      log = (await readLog(0)).log;
     } catch (exc) {
       toast({
         variant: 'destructive',
@@ -309,15 +331,25 @@ export default function Update() {
   async function followUpdate(seen: boolean) {
     const started = Date.now();
     let offset = 0;
+    let versionChecked = started;
     for (;;) {
+      // The update installed a new Hyparvisor: this page is the old one and
+      // may not understand the new backend. The new page goes on with the
+      // log, as the update was started in this window.
+      if (Date.now() - versionChecked > VERSION_CHECK) {
+        versionChecked = Date.now();
+        if (await isNewVersionInstalled()) {
+          keepLog(true);
+          window.location.reload();
+          return;
+        }
+      }
       const running = await client.system.isUpdating.query().catch(() => true);
       if (running) seen = true;
       // The backend holds back the log of the update before, until the
       // running one has emptied the file.
       if (seen) {
-        const part = await client.system.getUpdateStatus
-          .query({ start: offset })
-          .catch(() => null);
+        const part = await readLog(offset).catch(() => null);
         if (part && (part.log || part.reset)) {
           offset = part.next;
           // Follow the log, unless the user scrolled up to read.
