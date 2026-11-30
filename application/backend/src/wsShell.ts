@@ -51,7 +51,11 @@ export function createWebsocketShell(url: string) {
             cols: 80,
             rows: 30,
             cwd: process.env.HOME,
-            env: process.env as Record<string, string>,
+            // The service has no TERM; programs like clear and nano need it.
+            env: {
+              ...(process.env as Record<string, string>),
+              TERM: 'xterm-256color',
+            },
           });
           ptyProcess.onData((data: any) => websocket.send(data));
 
