@@ -5,6 +5,7 @@ import { TRPCError } from '@trpc/server';
 import { isRebootRequired } from '../../system/networkManager.js';
 import { type UpdateSummary } from '../../system/messages.js';
 import { execFileAsync, refuseInSnapshot, isUpdating } from './common.js';
+import { readUpdateLog } from '../../system/updateLog.js';
 
 // System updates and whether a restart is due.
 
@@ -238,19 +239,16 @@ export const updateRouter = trpc.router({
         path: '/system/getUpdateStatus',
         tags: ['system'],
         summary: 'Gets the console output of the last or current update.',
+        description:
+          'From byte `start` on. Continue with `next`. While an update runs, nothing of the log before it is returned. `reset`: the log was emptied since `start`, `log` is the whole new one.',
         protect: true,
       },
     })
-    .input(z.object({ start: z.number() }))
-    .output(z.string())
+    .input(z.object({ start: z.number().int().min(0) }))
+    .output(z.object({ log: z.string(), next: z.number(), reset: z.boolean() }))
     .query(async function ({ input, ctx }) {
       await fetchUserFromSession(ctx.session);
-      const response = await execFileAsync('tail', [
-        '-c',
-        '+' + (+input.start + 1),
-        '/var/log/hyparvisor-update.log',
-      ]);
-      return response.stdout;
+      return readUpdateLog(input.start);
     }),
   //#endregion getUpdateStatus
   //#region rebootRequired
