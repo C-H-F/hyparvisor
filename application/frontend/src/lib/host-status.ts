@@ -1,6 +1,7 @@
 import { client } from '@/trpc-client';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { newVersionMessage } from './new-version';
 
 export type HostMessage = Awaited<
   ReturnType<typeof client.system.getMessages.query>
@@ -64,9 +65,18 @@ export const useHostStore = create<HostStore>()((set, get) => ({
     if (pendingMessages) return pendingMessages;
     if (get().messages && Date.now() - get().messagesAt < maxAge)
       return Promise.resolve();
-    pendingMessages = client.system.getMessages
-      .query()
-      .then((messages) => set({ messages, messagesAt: Date.now() }))
+    // The messages of the host, and whether this tab runs an old version
+    // of the interface.
+    pendingMessages = Promise.all([
+      client.system.getMessages.query(),
+      newVersionMessage(),
+    ])
+      .then(([messages, newVersion]) =>
+        set({
+          messages: newVersion ? [newVersion, ...messages] : messages,
+          messagesAt: Date.now(),
+        })
+      )
       .catch(() => set((x) => ({ messages: x.messages ?? [] })))
       .finally(() => {
         pendingMessages = null;

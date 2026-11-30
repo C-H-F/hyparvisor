@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { type HostMessage, useHostMessages } from '@/lib/host-status';
+import { NEW_VERSION_KIND } from '@/lib/new-version';
 import {
   HoverCard,
   HoverCardContent,
@@ -36,6 +37,7 @@ type Message = HostMessage;
 
 const messageIcons: Record<string, LucideIcon> = {
   updates: PackageOpen,
+  [NEW_VERSION_KIND]: RefreshCw,
   'app-updates': CloudDownload,
   'update-failed': PackageX,
   reboot: PowerIcon,
@@ -276,9 +278,7 @@ export default function Header() {
             variant="link"
             className="relative"
             aria-label={
-              messages.length
-                ? `Messages (${messages.length} new)`
-                : 'Messages'
+              messages.length ? `Messages (${messages.length} new)` : 'Messages'
             }
           >
             <Mail className="h-8 w-8 dark:text-gray-300" />
@@ -355,6 +355,18 @@ function MessageItem({ message, now }: { message: Message; now: number }) {
       </div>
     </>
   );
+  // Loads the new version of the interface.
+  if (message.kind === NEW_VERSION_KIND)
+    return (
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="group flex w-full gap-3 px-4 py-3 text-left hover:bg-accent"
+      >
+        {content}
+        <RefreshCw className="mt-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:rotate-45" />
+      </button>
+    );
   if (!message.link)
     return <div className="flex gap-3 px-4 py-3">{content}</div>;
   return (

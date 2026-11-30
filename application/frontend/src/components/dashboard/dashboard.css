@@ -265,7 +265,12 @@
   -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent);
   mask-image: linear-gradient(90deg, #000 45%, transparent);
 }
-a.host-head__todo-item:hover::before {
+button.host-head__todo-item {
+  font: inherit;
+  cursor: pointer;
+}
+a.host-head__todo-item:hover::before,
+button.host-head__todo-item:hover::before {
   border-color: color-mix(in srgb, var(--dash-ink) 30%, transparent);
 }
 

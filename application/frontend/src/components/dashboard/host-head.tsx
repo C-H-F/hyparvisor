@@ -10,6 +10,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { osColor } from '@/lib/os-colors';
 import { OsBadge } from './os-badge';
+import { NEW_VERSION_KIND } from '@/lib/new-version';
 
 type HostInfo = Awaited<ReturnType<typeof client.system.getHostInfo.query>>;
 type About = Awaited<ReturnType<typeof client.host.getAbout.query>>;
@@ -20,6 +21,7 @@ type Tone = 'ok' | 'warn' | 'bad' | 'neutral';
 // The short word of a message on the dashboard.
 const todoLabels: Record<string, string> = {
   updates: 'Update',
+  [NEW_VERSION_KIND]: 'Reload',
   'app-updates': 'Hyparvisor',
   'update-failed': 'Update',
   reboot: 'Restart',
@@ -219,6 +221,17 @@ export function HostHead() {
                   )}
                 </>
               );
+              if (message.kind === NEW_VERSION_KIND)
+                return (
+                  <button
+                    key={message.id}
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="host-head__todo-item w-full text-left"
+                  >
+                    {content}
+                  </button>
+                );
               return message.link ? (
                 <Link
                   key={message.id}
