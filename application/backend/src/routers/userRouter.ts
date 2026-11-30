@@ -98,7 +98,7 @@ export const userRouter = trpc.router({
         });
       const sessionTimeout = await getSessionTimeout();
       if (input.newPassword != null) {
-        changePassword(
+        await changePassword(
           user.id,
           input.password,
           input.newPassword,
