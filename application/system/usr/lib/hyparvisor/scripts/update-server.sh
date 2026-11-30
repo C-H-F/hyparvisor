@@ -20,8 +20,6 @@ set -euo pipefail
 
 PACMAN_CONF=/etc/pacman.conf
 REPO_CONF=/etc/pacman.d/hyparvisor-update.conf
-SECTION_LINE="[hyparvisor]"
-INCLUDE_LINE="Include = $REPO_CONF"
 
 die() {
   echo >&2 "update-server: $1"
@@ -41,27 +39,15 @@ if [ "$1" != uninstall ] && [ -e /var/lib/pacman/db.lck ]; then
   die "pacman is running, try again when it is done."
 fi
 
-# Changes pacman.conf as a whole, so a failure never leaves half of it.
-edit_pacman_conf() {
-  local tmp
-  tmp="$(mktemp "$PACMAN_CONF.XXXXXX")"
-  "$@" <"$PACMAN_CONF" >"$tmp" || {
-    rm -f -- "$tmp"
-    die "Could not change $PACMAN_CONF."
-  }
-  chmod 644 "$tmp"
-  mv -f -- "$tmp" "$PACMAN_CONF"
-}
+REPO_TOOL=/usr/lib/hyparvisor/scripts/pacman-repo.sh
 
-# Also drops the empty lines at the end, which with_section added before.
-without_section() {
-  { grep -vFx -e "$SECTION_LINE" -e "$INCLUDE_LINE" || true; } \
-    | awk 'NF { while (blank-- > 0) print ""; blank = 0; print; next } { blank++ }'
-}
-
-with_section() {
-  without_section
-  printf '\n%s\n%s\n' "$SECTION_LINE" "$INCLUDE_LINE"
+# pacman-repo.sh adds and removes the block in pacman.conf, and only if it
+# looks the way Hyparvisor writes it. Its reason, without its name.
+repo() {
+  local out rc=0
+  out="$("$REPO_TOOL" "$1" hyparvisor "$REPO_CONF" 2>&1)" || rc=$?
+  REPO_MESSAGE="${out#pacman-repo: }"
+  return "$rc"
 }
 
 case "$1" in
@@ -75,6 +61,8 @@ set)
   unsigned) siglevel="Never" ;;
   *) usage ;;
   esac
+  existed=false
+  [ ! -e "$REPO_CONF" ] || existed=true
   tmp="$(mktemp "$REPO_CONF.XXXXXX")"
   cat >"$tmp" <<EOF
 # Written by Hyparvisor (System → Settings → Hyparvisor updates).
@@ -84,12 +72,21 @@ Server = $url
 EOF
   chmod 644 "$tmp"
   mv -f -- "$tmp" "$REPO_CONF"
-  grep -Fqx "$SECTION_LINE" "$PACMAN_CONF" || edit_pacman_conf with_section
+  if ! repo add; then
+    # Nothing includes it then.
+    [ "$existed" = true ] || rm -f -- "$REPO_CONF"
+    die "$REPO_MESSAGE"
+  fi
   ;;
 off | uninstall)
   [ $# = 1 ] || usage
-  if grep -Fqx -e "$SECTION_LINE" -e "$INCLUDE_LINE" "$PACMAN_CONF"; then
-    edit_pacman_conf without_section
+  if ! repo remove; then
+    # pacman.conf still includes the file: it stays, so pacman keeps working.
+    if [ "$1" = uninstall ]; then
+      echo >&2 "⚠️ Warning: $REPO_MESSAGE"
+      exit 0
+    fi
+    die "$REPO_MESSAGE"
   fi
   rm -f -- "$REPO_CONF" /var/lib/pacman/sync/hyparvisor.db /var/lib/pacman/sync/hyparvisor.db.sig
   ;;

@@ -14,9 +14,7 @@ FEATURES=/usr/share/hyparvisor/features
 PREFIX=hyparvisor-feature-
 REPO_DIR=/var/lib/hyparvisor/repo
 REPO_DB="$REPO_DIR/hyparvisor-local.db.tar.gz"
-PACMAN_CONF=/etc/pacman.conf
-SECTION_LINE="[hyparvisor-local]"
-INCLUDE_LINE="Include = /etc/pacman.d/hyparvisor-repo.conf"
+REPO_CONF=/etc/pacman.d/hyparvisor-repo.conf
 
 die() {
   echo >&2 "features: $1"
@@ -37,14 +35,14 @@ check_name() {
 
 # An empty repository owned by root, and its entry in pacman.conf. Nothing
 # of an earlier build is kept: older versions let Hyparvisor build into the
-# repository itself. Installed features do not need it.
+# repository itself. Installed features do not need it. pacman-repo.sh
+# refuses, with its reason, if pacman.conf has a section of that name that
+# Hyparvisor did not write.
 prepare_repo() {
   rm -rf -- "$REPO_DIR"
   install -d -m 755 -o root -g root "$REPO_DIR"
-  if ! grep -Fqx "$SECTION_LINE" "$PACMAN_CONF"; then
-    cp "$PACMAN_CONF" "$PACMAN_CONF.bak.hyparvisor"
-    printf '\n%s\n%s\n' "$SECTION_LINE" "$INCLUDE_LINE" >>"$PACMAN_CONF"
-  fi
+  /usr/lib/hyparvisor/scripts/pacman-repo.sh add hyparvisor-local "$REPO_CONF" \
+    || die "Could not add the repository of the features to pacman.conf."
 }
 
 # The features a feature depends on, from its PKGBUILD.

@@ -1,69 +1,34 @@
 #!/bin/bash
+# Adds and removes the repository of the features, [hyparvisor-local], in
+# pacman.conf, for the installation and removal of Hyparvisor.
+# pacman-repo.sh only changes the block Hyparvisor wrote.
+#
+#   manage-repo.sh install | remove
+#
+# remove leaves a section it did not write, and then also the files it
+# includes, so pacman keeps working: exit code 3.
 
-PACMAN_CONF="/etc/pacman.conf"
 REPO_CONF="/etc/pacman.d/hyparvisor-repo.conf"
-SECTION_LINE="[hyparvisor-local]"
-INCLUDE_LINE="Include = $REPO_CONF"
 REPO_DIR="/var/lib/hyparvisor/repo"
+REPO_TOOL="/usr/lib/hyparvisor/scripts/pacman-repo.sh"
+# Older versions kept a copy of pacman.conf before they changed it.
+PACMAN_CONF_BACKUP="/etc/pacman.conf.bak.hyparvisor"
 
-PACMAN_CONF_BACKUP="$PACMAN_CONF.bak.hyparvisor"
-CMD="$1"
-
-add_repo() {
-  if grep -Fq "$SECTION_LINE" "$PACMAN_CONF"; then
-    exit 2
-  fi
-
-  # Backup
-  cp "$PACMAN_CONF" "$PACMAN_CONF_BACKUP"
-
-  if ! grep -Fq "$SECTION_LINE" "$PACMAN_CONF"; then
-    echo "" >> "$PACMAN_CONF"
-    echo "$SECTION_LINE" >> "$PACMAN_CONF"
-    echo "$INCLUDE_LINE" >> "$PACMAN_CONF"
-  fi
-
-}
-
-remove_repo() {
-  # Delete include line ('Include = ...')
-  if grep -Fq "$INCLUDE_LINE" "$PACMAN_CONF"; then
-    sed -i "\#$INCLUDE_LINE#d" "$PACMAN_CONF"
-  fi
-
-  # Delete section header ('[hyparvisor-local]')
-  if grep -Fq "$SECTION_LINE" "$PACMAN_CONF"; then
-    # Escape brackets für sed: [ -> \[
-    SAFE_PATTERN=$(echo "$SECTION_LINE" | sed 's/\[/\\\[/g; s/\]/\\\]/g')
-    sed -i "/^$SAFE_PATTERN$/d" "$PACMAN_CONF"
-  fi
-
-  # Clean up empty lines at the end
-  sed -i -e :a -e '/^\n*$/{$d;N;};/\n$/ba' "$PACMAN_CONF"
-
-  # Remove backup file of PACMAN_CONF (from the installation)
-  if [ -f "$PACMAN_CONF_BACKUP" ]; then
-    rm -f "$PACMAN_CONF_BACKUP"
-  fi
-
-  if [ -d "$REPO_DIR" ]; then
-    rm -rf "$REPO_DIR"
-  fi
-
+case "$1" in
+install)
+  "$REPO_TOOL" add hyparvisor-local "$REPO_CONF"
+  ;;
+remove)
+  "$REPO_TOOL" remove hyparvisor-local "$REPO_CONF"
+  rc=$?
+  rm -f -- "$PACMAN_CONF_BACKUP"
+  [ "$rc" = 0 ] || exit "$rc"
+  rm -rf -- "$REPO_DIR"
   # The copy of the repository database pacman synced
-  rm -f /var/lib/pacman/sync/hyparvisor-local.db /var/lib/pacman/sync/hyparvisor-local.db.sig
-}
-
-case "$CMD" in
-  "install")
-    add_repo
-    ;;
-  "remove")
-    remove_repo
-    ;;
-  *)
-    echo "Usage: $0 {install|remove}"
-    exit 1
-    ;;
+  rm -f -- /var/lib/pacman/sync/hyparvisor-local.db /var/lib/pacman/sync/hyparvisor-local.db.sig
+  ;;
+*)
+  echo "Usage: $0 install|remove"
+  exit 2
+  ;;
 esac
-exit 0
