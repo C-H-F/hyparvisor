@@ -119,7 +119,7 @@ export function AppUpdatesCard() {
               </Button>
             )}
             <Button variant="outline" asChild>
-              <Link to="/system#settings">Choose a server…</Link>
+              <Link to="/system#update-server">Choose a server…</Link>
             </Button>
             <Button
               variant="ghost"

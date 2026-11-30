@@ -14,7 +14,8 @@ import { useHostStore, useHostname } from '@/lib/host-status';
 import { cn } from '@/lib/shadcn-utils';
 import { client } from '@/trpc-client';
 import { Loader2 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Pill } from './parts';
 
 type TimeSettings = Awaited<
@@ -68,6 +69,8 @@ export function Settings() {
 // One setting: what it is, its value, and a button that opens its editor in
 // place.
 function Row({
+  id,
+  highlight = false,
   label,
   hint,
   canEdit,
@@ -82,6 +85,10 @@ function Row({
   onSave,
   saveDisabled,
 }: {
+  // For links like /system#update-server.
+  id?: string;
+  // A glow that shows where to look, after such a link.
+  highlight?: boolean;
   label: string;
   hint: string;
   canEdit: boolean;
@@ -98,9 +105,12 @@ function Row({
 }) {
   return (
     <div
+      id={id}
       className={cn(
-        'grid items-center gap-x-4 gap-y-3 px-5 py-4 text-sm md:grid-cols-[12rem_minmax(0,1fr)_auto]',
-        editing && 'items-start bg-muted/40'
+        'grid scroll-mt-24 items-center gap-x-4 gap-y-3 px-5 py-4 text-sm transition-shadow duration-500 md:grid-cols-[12rem_minmax(0,1fr)_auto]',
+        editing && 'items-start bg-muted/40',
+        highlight &&
+          'relative z-10 rounded-lg shadow-[0_0_0_2px_rgb(14_165_233),0_0_28px_4px_rgb(14_165_233/0.45)]'
       )}
     >
       <div>
@@ -624,6 +634,36 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
     client.host.getUpdateServer.query().then(setSettings, () => {});
   }, []);
 
+  // "Choose a server…" on the dashboard links here: the editor opens with
+  // another server chosen, and a glow shows where to look.
+  const { hash } = useLocation();
+  const [highlight, setHighlight] = useState(false);
+  // The role of the user may arrive after the settings: the glow comes
+  // first, the editor opens once it is known that the user may edit.
+  const shown = useRef(false);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (hash !== '#update-server' || !settings) return;
+    if (!shown.current) {
+      shown.current = true;
+      setHighlight(true);
+    }
+    if (canEdit && !opened.current) {
+      opened.current = true;
+      setChoice('custom');
+      setUrl(
+        settings.server && settings.server !== settings.github
+          ? settings.server
+          : ''
+      );
+      setSigned(settings.signed);
+      editor.open();
+    }
+    document
+      .getElementById('update-server')
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [hash, settings, canEdit]);
+
   const choiceOf = (x: UpdateServer): ServerChoice =>
     !x.server ? 'off' : x.server === x.github ? 'github' : 'custom';
   const server =
@@ -637,6 +677,8 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
 
   return (
     <Row
+      id="update-server"
+      highlight={highlight}
       label="Hyparvisor updates"
       hint="Where the system update gets new versions of Hyparvisor"
       canEdit={canEdit && settings !== null}
@@ -748,7 +790,10 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
       }
       saving={editor.saving}
       error={editor.error}
-      onCancel={editor.close}
+      onCancel={() => {
+        setHighlight(false);
+        editor.close();
+      }}
       onSave={() =>
         editor.save(async () => {
           setSettings(
@@ -757,6 +802,7 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
               signed: effectiveSigned,
             })
           );
+          setHighlight(false);
           // The updates now include Hyparvisor, or no longer do.
           checkUpdates();
         })

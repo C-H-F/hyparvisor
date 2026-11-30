@@ -12,7 +12,7 @@ import { useLocation } from 'react-router-dom';
 export default function SystemOverview() {
   const messages = useHostMessages();
   const status = hostStatus(messages);
-  // Links like /system#settings, from the dashboard and the messages.
+  // Links like /system#update-server, from the dashboard and the messages.
   const { hash } = useLocation();
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
