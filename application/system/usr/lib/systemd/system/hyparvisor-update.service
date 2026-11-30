@@ -6,6 +6,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecCondition=/usr/bin/bash -c '! test -f /var/lib/pacman/db.lck'
+# One log per update: emptied once here, every step appends to it.
+ExecStartPre=/usr/bin/truncate -s 0 /var/log/hyparvisor-update.log
 # A snapshot to boot if the update breaks the system, before anything changes.
 # Fails, and so stops the update, while running from a snapshot.
 ExecStartPre=/usr/lib/hyparvisor/scripts/boot-snapshot.sh pre-update
@@ -13,7 +15,6 @@ ExecStartPre=/usr/bin/pacman -Sy --needed --noconfirm archlinux-keyring
 ExecStart=/usr/bin/pacman -Syu --noconfirm
 ExecStartPost=/usr/bin/paccache -r
 
-# truncate: starts every update with an empty log; file: would only
-# overwrite from the start and leave the end of a longer earlier log.
-# StandardError inherits this file and its position.
-StandardOutput=truncate:/var/log/hyparvisor-update.log
+# append: systemd opens the output again for every step, truncate: would
+# leave only the output of the last one. StandardError inherits this file.
+StandardOutput=append:/var/log/hyparvisor-update.log
