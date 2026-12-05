@@ -1,18 +1,21 @@
 # Builds the pacman package of Hyparvisor in Arch Linux.
 #
-# Publishing a release on GitHub builds the package, signs it with the
-# signing subkey "github" (see keys/subkeys.txt) and attaches it to the
+# Publishing a release builds the package, signs it and attaches it to the
 # release, together with a pacman repository database, so hosts can update
 # from the latest release:
 #
 #   [hyparvisor]
 #   Server = https://github.com/<owner>/<repository>/releases/latest/download
 #
+# On GitHub it signs with the subkey "github", on Gitea with the subkey
+# "gitea" (see keys/subkeys.txt), so a key that leaks from one of them can be
+# revoked alone.
+#
 # Started by hand (Actions → Release → Run workflow), it builds an unsigned
 # package for testing and keeps it as an artifact of the run only.
 #
 # Secrets for signing:
-#   HYPARVISOR_SIGNING_KEY         the secret part of the "github" subkey,
+#   HYPARVISOR_SIGNING_KEY         the secret part of that subkey,
 #                                  gpg --armor --export-secret-subkeys <fingerprint>!
 #   HYPARVISOR_SIGNING_PASSPHRASE  its passphrase, if it has one
 name: Release
@@ -32,12 +35,14 @@ jobs:
     container: archlinux:base-devel
     env:
       SIGN: ${{ github.event_name == 'release' }}
+      GITHUB: ${{ github.server_url == 'https://github.com' }}
+      SUBKEY: ${{ github.server_url == 'https://github.com' && 'github' || 'gitea' }}
     steps:
       - name: Install the build tools
         run: |
           # Node runs the JavaScript actions: act_runner of Gitea, unlike
           # GitHub, does not bring it into the job container.
-          pacman -Syu --noconfirm --needed git github-cli pacman-contrib unzip gnupg nodejs
+          pacman -Syu --noconfirm --needed git github-cli pacman-contrib unzip gnupg nodejs jq
           # makepkg refuses to run as root.
           useradd --create-home builder
           echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
@@ -68,20 +73,26 @@ jobs:
             echo "::error::The secret HYPARVISOR_SIGNING_KEY is missing, a release is never built unsigned."
             exit 1
           fi
+          # Signing must not ask: the agent, started with this configuration
+          # by the import, gets the passphrase in advance.
+          sudo -u builder -H sh -c 'mkdir -p -m 700 ~/.gnupg && echo allow-preset-passphrase > ~/.gnupg/gpg-agent.conf'
           printf '%s\n' "$KEY" | sudo -u builder -H gpg --batch --import
+          fingerprint="$(grep -E "^$SUBKEY " keys/subkeys.txt | cut -d' ' -f2)"
+          keygrip="$(sudo -u builder -H gpg --batch --with-colons --with-keygrip --list-secret-keys "${fingerprint}!" \
+            | awk -F: -v fpr="$fingerprint" '$1=="fpr" {hit=($10==fpr)} hit && $1=="grp" {print $10; exit}')" || true
+          if [ -z "$keygrip" ]; then
+            echo "::error::HYPARVISOR_SIGNING_KEY does not hold the secret subkey \"$SUBKEY\" ($fingerprint)."
+            exit 1
+          fi
           if [ -n "$PASSPHRASE" ]; then
-            # Signing must not ask: the agent gets the passphrase in advance.
-            sudo -u builder -H sh -c 'mkdir -p ~/.gnupg && echo allow-preset-passphrase >> ~/.gnupg/gpg-agent.conf && gpgconf --kill gpg-agent'
-            fingerprint="$(grep -E '^github ' keys/subkeys.txt | cut -d' ' -f2)"
-            keygrip="$(sudo -u builder -H gpg --batch --with-colons --with-keygrip --list-secret-keys "${fingerprint}!" \
-              | awk -F: -v fpr="$fingerprint" '$1=="fpr" {hit=($10==fpr)} hit && $1=="grp" {print $10; exit}')"
+            sudo -u builder -H gpg-connect-agent /bye
             printf '%s' "$PASSPHRASE" | sudo -u builder -H /usr/lib/gnupg/gpg-preset-passphrase --preset "$keygrip"
           fi
 
       - name: Build
         working-directory: application
         run: |
-          if [ "$SIGN" = true ]; then sign="--sign github"; else sign=""; fi
+          if [ "$SIGN" = true ]; then sign="--sign $SUBKEY"; else sign=""; fi
           sudo -u builder -H env PATH="/usr/local/bin:$PATH" bun run deploy $sign
 
       - name: Collect the package
@@ -94,7 +105,7 @@ jobs:
           ls -l
           if [ "$SIGN" = true ]; then
             chown -R builder: .
-            fingerprint="$(grep -E '^github ' "$GITHUB_WORKSPACE/keys/subkeys.txt" | cut -d' ' -f2)"
+            fingerprint="$(grep -E "^$SUBKEY " "$GITHUB_WORKSPACE/keys/subkeys.txt" | cut -d' ' -f2)"
             sudo -u builder -H repo-add --sign --key "$fingerprint" hyparvisor.db.tar.gz hyparvisor-*.pkg.tar.zst
             # Release assets cannot be links: copies under the names pacman asks for.
             for x in db files; do
@@ -104,13 +115,29 @@ jobs:
           fi
 
       - name: Attach to the release
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && env.GITHUB == 'true'
         working-directory: out
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git config --global --add safe.directory '*'
           gh release upload "${{ github.event.release.tag_name }}" ./* --clobber --repo "${{ github.repository }}"
+
+      - name: Attach to the release (Gitea)
+        if: env.SIGN == 'true' && env.GITHUB != 'true'
+        working-directory: out
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases/${{ github.event.release.id }}/assets
+        run: |
+          for file in *; do
+            # Replaces an asset of the same name, like gh --clobber.
+            for id in $(curl -fsS -H "Authorization: token $TOKEN" "$API" | jq -r --arg name "$file" '.[] | select(.name == $name) | .id'); do
+              curl -fsS -X DELETE -H "Authorization: token $TOKEN" "$API/$id"
+            done
+            curl -fsS -o /dev/null -H "Authorization: token $TOKEN" -F "attachment=@$file" "$API?name=$file"
+            echo "Attached $file"
+          done
 
       - name: Keep the test build
         if: env.SIGN != 'true'
