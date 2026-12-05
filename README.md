@@ -270,3 +270,9 @@ bun run key:wkd ~/wkd
 ```
 
 Commit `keys/` and upload the WKD again. pacman does not look up keys it already knows, so existing systems do not learn about a revocation on their own. Run `sudo pacman-key --refresh-keys <master fingerprint>` on them. Automating this is planned for a later version.
+
+## License
+
+Hyparvisor is free software under the [GNU Affero General Public License v3](LICENSE). If the AGPL does not fit your use, commercial licenses are available on request: git@hyparvisor.com.
+
+Contributions are welcome, see [Contributing](CONTRIBUTING.md). Contributors accept the [Contributor License Agreement](CLA.md) once, which lets the maintainer offer their work under both.
