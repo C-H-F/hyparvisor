@@ -121,16 +121,30 @@
       background: none;
       border: none;
     }
+    /* Hovered, the details appear in a card like the tooltips elsewhere,
+       after a short delay, so moving across the icons does not flicker. */
+    --tip-gap: 8px;
+    --tip-width: 15rem;
+    --tip-line: 1.25rem;
+    --tip-pad: 0.5rem;
     &:hover {
       &::after {
-        z-index: 1;
+        z-index: 50;
         content: '';
         position: absolute;
-        top: 0px;
-        left: 100%;
-        width: 300px;
-        height: 6em;
-        background-color: rgba(255, 255, 255, 1);
+        top: 0;
+        left: calc(100% + var(--tip-gap));
+        width: var(--tip-width);
+        height: calc(4 * var(--tip-line) + 2 * var(--tip-pad));
+        box-sizing: border-box;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        background-color: hsl(var(--popover));
+        box-shadow:
+          0 4px 6px -1px rgb(0 0 0 / 0.1),
+          0 2px 4px -2px rgb(0 0 0 / 0.1);
+        pointer-events: none;
+        animation: fb-tip-in 120ms ease-out 400ms both;
       }
       span.size,
       span.date,
@@ -138,39 +152,46 @@
       span.user {
         display: block;
         position: absolute;
-        left: calc(100% + 5px);
-        width: calc(300px - 1ch);
-        top: 0em;
-        z-index: 2;
+        left: calc(100% + var(--tip-gap) + 0.75rem);
+        width: calc(var(--tip-width) - 1.5rem);
+        z-index: 51;
+        font-size: 0.8125rem;
+        line-height: var(--tip-line);
+        color: hsl(var(--popover-foreground));
+        white-space: nowrap;
         text-overflow: ellipsis;
         overflow: hidden;
+        pointer-events: none;
+        animation: fb-tip-in 120ms ease-out 400ms both;
         &::before {
-          padding-right: 1ch;
+          display: inline-block;
+          width: 4.5em;
+          color: hsl(var(--muted-foreground));
         }
       }
 
       span.size {
-        top: 0em;
+        top: var(--tip-pad);
         &::before {
-          content: 'Size:';
+          content: 'Size';
         }
       }
       span.date {
-        top: 1.5em;
+        top: calc(var(--tip-pad) + var(--tip-line));
         &::before {
-          content: 'Date:';
+          content: 'Date';
         }
       }
       span.user {
-        top: 3em;
+        top: calc(var(--tip-pad) + 2 * var(--tip-line));
         &::before {
-          content: 'Owner:';
+          content: 'Owner';
         }
       }
       span.group {
-        top: 4.5em;
+        top: calc(var(--tip-pad) + 3 * var(--tip-line));
         &::before {
-          content: 'Group:';
+          content: 'Group';
         }
       }
     }
@@ -203,5 +224,22 @@
       grid-column: 2;
       grid-row: 1;
     }
+  }
+}
+
+@keyframes fb-tip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon .fsEntry:hover::after,
+  .icon .fsEntry:hover span {
+    animation-duration: 0s;
   }
 }
