@@ -8,13 +8,16 @@ import subkeysTxt from '../../../../keys/subkeys.txt';
 import {
   type GithubKey,
   parseGithubKey,
+  parseSavedServers,
+  type SavedServer,
+  withSavedServer,
   parseSubkeys,
   parseUpdateServer,
   serverUrl,
   type UpdateServer,
 } from './updateServerConfig.js';
 
-export { serverUrl, updateServer } from './updateServerConfig.js';
+export { savedServer, serverUrl, updateServer } from './updateServerConfig.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -58,6 +61,34 @@ async function getGithubKey(): Promise<GithubKey> {
 }
 
 const DECIDED = 'update_server_decided' as const;
+const SAVED = 'update_servers_saved' as const;
+
+function readSaved() {
+  return parseSavedServers(
+    db
+      .select({ value: keyValues.value })
+      .from(keyValues)
+      .where(eq(keyValues.key, SAVED))
+      .get()?.value
+  );
+}
+
+function writeSaved(list: SavedServer[]) {
+  const value = JSON.stringify(list);
+  db.insert(keyValues)
+    .values({ key: SAVED, value })
+    .onConflictDoUpdate({ target: keyValues.key, set: { value } })
+    .run();
+}
+
+// Saves a server under its name; one of the same name is replaced.
+export function saveServer(entry: SavedServer) {
+  writeSaved(withSavedServer(readSaved(), entry));
+}
+
+export function deleteSavedServer(name: string) {
+  writeSaved(readSaved().filter((x) => x.name !== name));
+}
 
 export function markUpdateServerDecided() {
   db.insert(keyValues)
@@ -98,6 +129,7 @@ export async function getUpdateServer(): Promise<UpdateServer> {
     decided: decided(current.server),
     githubKey: key,
     master: KEYS.master,
+    saved: readSaved(),
   };
 }
 

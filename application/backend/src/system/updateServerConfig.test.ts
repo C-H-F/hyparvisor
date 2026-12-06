@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
   parseGithubKey,
+  parseSavedServers,
   parseSubkeys,
   parseUpdateServer,
   serverUrl,
+  withSavedServer,
 } from './updateServerConfig.js';
 
 const pacmanConf = `[options]
@@ -108,5 +110,36 @@ describe('parseSubkeys', () => {
         `# Signing subkeys of ${MASTER}: <name> <fingerprint>\ngitea B3AD4E11BD584F04438140A2E0D1EFF2FA4D8DEA\ngithub ${GITHUB}\n`
       )
     ).toEqual({ master: MASTER, github: GITHUB });
+  });
+});
+
+describe('parseSavedServers', () => {
+  test('reads the saved servers and leaves out what does not fit', () => {
+    expect(
+      parseSavedServers(
+        JSON.stringify([
+          { name: 'Dev', url: 'http://10.0.1.9:13000', signed: false },
+          { name: 'Broken', url: 'ftp://x', signed: true },
+          { name: '', url: 'http://x', signed: true },
+          'nonsense',
+        ])
+      )
+    ).toEqual([{ name: 'Dev', url: 'http://10.0.1.9:13000', signed: false }]);
+  });
+
+  test('is empty without a value or with invalid JSON', () => {
+    expect(parseSavedServers(null)).toEqual([]);
+    expect(parseSavedServers('{')).toEqual([]);
+    expect(parseSavedServers('{"name":"x"}')).toEqual([]);
+  });
+});
+
+describe('withSavedServer', () => {
+  const dev = { name: 'Dev', url: 'http://10.0.1.9:13000', signed: false };
+  const gitea = { name: 'Gitea', url: 'https://gitea.example/r', signed: true };
+  test('adds sorted by name and replaces one of the same name', () => {
+    expect(withSavedServer([gitea], dev)).toEqual([dev, gitea]);
+    const moved = { ...dev, url: 'http://10.0.1.9:3000' };
+    expect(withSavedServer([dev, gitea], moved)).toEqual([moved, gitea]);
   });
 });

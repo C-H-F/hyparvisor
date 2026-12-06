@@ -13,7 +13,7 @@ import { Switch } from '@/components/shadcn/ui/switch';
 import { useHostStore, useHostname } from '@/lib/host-status';
 import { cn } from '@/lib/shadcn-utils';
 import { client } from '@/trpc-client';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Star, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Pill } from './parts';
@@ -634,6 +634,38 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
     client.host.getUpdateServer.query().then(setSettings, () => {});
   }, []);
 
+  // Servers saved under a name, to switch between them without typing.
+  const [saveName, setSaveName] = useState('');
+  const [savedBusy, setSavedBusy] = useState(false);
+  const [savedError, setSavedError] = useState<string | null>(null);
+  const changeSaved = async (action: () => Promise<UpdateServer>) => {
+    setSavedBusy(true);
+    setSavedError(null);
+    try {
+      setSettings(await action());
+      return true;
+    } catch (exc) {
+      setSavedError(errorText(exc));
+      return false;
+    } finally {
+      setSavedBusy(false);
+    }
+  };
+  const saveCurrent = async () => {
+    const name = saveName.trim();
+    if (!name || savedBusy) return;
+    if (
+      await changeSaved(() =>
+        client.host.saveUpdateServer.mutate({ name, url, signed })
+      )
+    )
+      setSaveName('');
+  };
+  const deleteSaved = (name: string) =>
+    changeSaved(() => client.host.deleteSavedUpdateServer.mutate({ name }));
+  const savedAs = (server: string | null | undefined, isSigned: boolean) =>
+    settings?.saved.find((x) => x.url === server && x.signed === isSigned);
+
   // "Choose a server…" on the dashboard links here: the editor opens with
   // another server chosen, and a glow shows where to look.
   const { hash } = useLocation();
@@ -703,7 +735,14 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
             ) : settings.server === settings.github ? (
               <span>GitHub releases</span>
             ) : (
-              <span className="break-all font-mono">{settings.server}</span>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                {savedAs(settings.server, settings.signed) && (
+                  <span className="font-medium">
+                    {savedAs(settings.server, settings.signed)!.name}
+                  </span>
+                )}
+                <span className="break-all font-mono">{settings.server}</span>
+              </span>
             )}
             {settings.server &&
               (settings.signed ? (
@@ -750,6 +789,52 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
           </div>
           {choice === 'custom' && (
             <>
+              {settings && settings.saved.length > 0 && (
+                <fieldset className="flex flex-wrap gap-1.5">
+                  <legend className="sr-only">Saved servers</legend>
+                  {settings.saved.map((x) => {
+                    const active = x.url === url && x.signed === signed;
+                    return (
+                      <span
+                        key={x.name}
+                        className={cn(
+                          'inline-flex items-stretch overflow-hidden rounded-md border bg-background text-sm',
+                          active && 'border-foreground ring-1 ring-foreground'
+                        )}
+                      >
+                        <button
+                          type="button"
+                          className="flex items-center gap-1.5 px-2.5 py-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          title={`${x.url}${x.signed ? '' : ', unsigned test builds'}`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            setUrl(x.url);
+                            setSigned(x.signed);
+                          }}
+                        >
+                          <Star
+                            className={cn(
+                              'h-3.5 w-3.5',
+                              active ? 'fill-current' : 'text-muted-foreground'
+                            )}
+                          />
+                          {x.name}
+                        </button>
+                        <button
+                          type="button"
+                          className="flex items-center border-l px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                          aria-label={`Delete the saved server ${x.name}`}
+                          title="Delete"
+                          disabled={savedBusy}
+                          onClick={() => deleteSaved(x.name)}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </fieldset>
+              )}
               <Label htmlFor="system-update-server" className="sr-only">
                 Server address
               </Label>
@@ -771,6 +856,56 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
                   Accept unsigned test builds
                 </Label>
               </div>
+              {valid &&
+                url &&
+                (savedAs(url, signed) ? (
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Star className="h-3.5 w-3.5 fill-current" />
+                    Saved as {savedAs(url, signed)!.name}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label
+                      htmlFor="system-update-save-name"
+                      className="sr-only"
+                    >
+                      Name for this server
+                    </Label>
+                    <Input
+                      id="system-update-save-name"
+                      className="h-8 max-w-[14rem]"
+                      placeholder="Name, e.g. Dev"
+                      maxLength={40}
+                      value={saveName}
+                      onChange={(e) => setSaveName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          saveCurrent();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!saveName.trim() || savedBusy}
+                      onClick={saveCurrent}
+                    >
+                      {savedBusy ? (
+                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Star className="mr-1.5 h-4 w-4" />
+                      )}
+                      Save for later
+                    </Button>
+                  </div>
+                ))}
+              {savedError && (
+                <p className="text-xs text-destructive" role="alert">
+                  {savedError}
+                </p>
+              )}
             </>
           )}
           <p className="max-w-prose text-xs text-muted-foreground">

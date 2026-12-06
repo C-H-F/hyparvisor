@@ -25,8 +25,11 @@ import {
   recoverySummary,
 } from '../system/hostOverview.js';
 import {
+  deleteSavedServer,
   getUpdateServer,
   markUpdateServerDecided,
+  savedServer,
+  saveServer,
   serverUrl,
   setUpdateServer,
   updateServer,
@@ -382,6 +385,48 @@ export const hostRouter = trpc.router({
       return getUpdateServer();
     }),
   //#endregion setUpdateServer
+  //#region saveUpdateServer
+  saveUpdateServer: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/host/saveUpdateServer',
+        tags: ['host'],
+        summary:
+          'Saves an update server under a name, to choose it again later.',
+        description:
+          'Only kept on this host, it does not change the server in use. A saved server of the same name is replaced.',
+        protect: true,
+      },
+    })
+    .input(savedServer)
+    .output(updateServer)
+    .mutation(async function ({ ctx, input }) {
+      await requireAdministrator(ctx.session);
+      saveServer(input);
+      return getUpdateServer();
+    }),
+  //#endregion saveUpdateServer
+  //#region deleteSavedUpdateServer
+  deleteSavedUpdateServer: trpc.procedure
+    .meta({
+      openapi: {
+        method: 'POST',
+        path: '/host/deleteSavedUpdateServer',
+        tags: ['host'],
+        summary: 'Deletes a saved update server.',
+        description: 'The server in use stays as it is.',
+        protect: true,
+      },
+    })
+    .input(z.object({ name: z.string() }))
+    .output(updateServer)
+    .mutation(async function ({ ctx, input }) {
+      await requireAdministrator(ctx.session);
+      deleteSavedServer(input.name);
+      return getUpdateServer();
+    }),
+  //#endregion deleteSavedUpdateServer
   //#region getMetrics
   getMetrics: trpc.procedure
     .meta({

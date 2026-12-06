@@ -18,6 +18,38 @@ export const serverUrl = z
 export const githubKey = z.enum(['trusted', 'missing-subkey', 'untrusted']);
 export type GithubKey = z.infer<typeof githubKey>;
 
+// A server an administrator saved under a name, to switch back to it
+// later. Only this host knows it.
+export const savedServer = z.object({
+  name: z.string().trim().min(1).max(40),
+  url: serverUrl,
+  signed: z.boolean(),
+});
+export type SavedServer = z.infer<typeof savedServer>;
+
+// The saved servers as the database keeps them, as JSON. Entries that do
+// not fit, e.g. of a newer version, are left out instead of failing.
+export function parseSavedServers(json: string | null | undefined) {
+  let value: unknown;
+  try {
+    value = JSON.parse(json ?? '[]');
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((x) => {
+    const parsed = savedServer.safeParse(x);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+// Adds a server, or replaces the one of the same name, sorted by name.
+export function withSavedServer(list: SavedServer[], entry: SavedServer) {
+  return [...list.filter((x) => x.name !== entry.name), entry].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+}
+
 export const updateServer = z.object({
   // null: Hyparvisor is not updated with the system.
   server: z.string().nullable(),
@@ -30,6 +62,7 @@ export const updateServer = z.object({
   githubKey,
   // The fingerprint of the master key, for pacman-key.
   master: z.string().nullable(),
+  saved: savedServer.array(),
 });
 export type UpdateServer = z.infer<typeof updateServer>;
 
