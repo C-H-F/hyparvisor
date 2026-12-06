@@ -784,7 +784,7 @@ function UpdateServerRow({ canEdit }: { canEdit: boolean }) {
                     ? 'A pacman repository [hyparvisor], such as bun run serve on a build machine. Its packages must be signed by a key this host trusts.'
                     : 'Packages are installed as root without checking their signature: whoever controls the server or the network in between can take over the host. Use this only for test builds.'}{' '}
             {choice !== 'off' &&
-              'While the server cannot be reached, checking for updates and the system update fail.'}
+              'While the server cannot be reached, the system is updated without it and Hyparvisor stays at its version.'}
           </p>
         </>
       }

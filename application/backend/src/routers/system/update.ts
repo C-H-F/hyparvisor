@@ -6,6 +6,9 @@ import { isRebootRequired } from '../../system/networkManager.js';
 import { type UpdateSummary } from '../../system/messages.js';
 import { execFileAsync, refuseInSnapshot, isUpdating } from './common.js';
 import { readUpdateLog } from '../../system/updateLog.js';
+import { existsSync } from 'node:fs';
+
+const SYSTEM_UPDATE = '/usr/lib/hyparvisor/scripts/system-update.sh';
 
 // System updates and whether a restart is due.
 
@@ -39,23 +42,33 @@ async function getUpdatesImpl() {
         packageRepositories[match[1]] = repository;
       }
     } catch {}
+  // system-update.sh checks like checkupdates, but without [hyparvisor]
+  // while its server cannot be reached. Without it, as in development:
+  // checkupdates itself.
+  const command = existsSync(SYSTEM_UPDATE)
+    ? [SYSTEM_UPDATE, 'check']
+    : ['checkupdates', '--nocolor'];
+  let unreachable: string[] = [];
   try {
     // stderr must be a pipe: inherited, its message would only reach the
     // journal and the error would say nothing.
-    const checkupdatesProc = Bun.spawn(['checkupdates', '--nocolor'], {
-      stderr: 'pipe',
-    });
-    const stderrText = new Response(checkupdatesProc.stderr).text();
-    await checkupdatesProc.exited;
+    const proc = Bun.spawn(command, { stderr: 'pipe' });
+    const stdoutText = new Response(proc.stdout).text();
+    const stderrText = new Response(proc.stderr).text();
+    await proc.exited;
+    const stderr = await stderrText;
+    unreachable = [...stderr.matchAll(/^unreachable (\S+)$/gm)].map(
+      (x) => x[1]
+    );
 
-    if (checkupdatesProc.exitCode === 2) {
-      return { packages: [] };
+    if (proc.exitCode === 2) {
+      return { packages: [], unreachable };
     }
-    if (checkupdatesProc.exitCode !== 0) {
-      const stderrMsg = (await stderrText).trim();
-      throw new Error(`Checkupdates failed: ${stderrMsg}`);
+    if (proc.exitCode !== 0) {
+      const message = stderr.replace(/^unreachable .*\n?/gm, '').trim();
+      throw new Error(`Checkupdates failed: ${message}`);
     }
-    const response = await new Response(checkupdatesProc.stdout).text();
+    const response = await stdoutText;
     const regex = /(.*)\s([^\s]+)\s->\s([^\s\n]+)$/gm;
     while (true) {
       const match = regex.exec(response);
@@ -74,7 +87,7 @@ async function getUpdatesImpl() {
   } catch (ex) {
     throw new Error('Error getting updates! ' + ex);
   }
-  return { packages };
+  return { packages, unreachable };
 }
 let getUpdatesPromise: ReturnType<typeof getUpdatesImpl> | null = null;
 // Result of the last successful check, reused by getUpdateSummary.
@@ -100,12 +113,14 @@ const getUpdates = () => {
 export async function getUpdateSummary(): Promise<UpdateSummary> {
   if (!lastUpdateCheck || Date.now() - lastUpdateCheck.at > UPDATE_SUMMARY_MAX_AGE)
     await getUpdates().catch(() => {});
-  if (!lastUpdateCheck) return { count: 0, packages: [], checkedAt: null };
+  if (!lastUpdateCheck)
+    return { count: 0, packages: [], checkedAt: null, unreachable: [] };
   const names = lastUpdateCheck.result.packages.map((x) => x.name);
   return {
     count: names.length,
     packages: names.slice(0, 5),
     checkedAt: lastUpdateCheck.at,
+    unreachable: lastUpdateCheck.result.unreachable,
   };
 }
 
@@ -120,7 +135,7 @@ export const updateRouter = trpc.router({
         tags: ['system'],
         summary: 'Check for updates.',
         description:
-          'Checks for updates without messing with pacman. Uses `checkupdates` and `paclist` to gather information.',
+          'Checks for updates without messing with pacman. Uses `checkupdates` and `paclist` to gather information. While the update server of Hyparvisor cannot be reached, the check goes on without it: `unreachable` lists its addresses, and the update of Hyparvisor itself is missing.',
         protect: true,
       },
     })
@@ -139,6 +154,7 @@ export const updateRouter = trpc.router({
             ]),
           })
           .array(),
+        unreachable: z.string().array(),
       })
     )
     .query(async function ({ ctx }) {
@@ -165,6 +181,7 @@ export const updateRouter = trpc.router({
         count: z.number(),
         packages: z.string().array(),
         checkedAt: z.number().nullable(),
+        unreachable: z.string().array(),
       })
     )
     .query(async function ({ ctx }) {

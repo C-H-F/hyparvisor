@@ -40,12 +40,28 @@ export type UpdateSummary = {
   count: number;
   packages: string[];
   checkedAt: number | null;
+  // Servers of [hyparvisor] the last check could not reach.
+  unreachable: string[];
 };
 
 export function updateMessages(updates: UpdateSummary): Message[] {
-  if (updates.count === 0) return [];
+  const unreachable: Message[] = updates.unreachable.length
+    ? [
+        {
+          id: 'update-server-unreachable',
+          kind: 'app-updates',
+          severity: 'warning',
+          title: 'Update server of Hyparvisor not reachable',
+          text: `${updates.unreachable.join(', ')} cannot be reached. The system is updated without it; Hyparvisor stays at its version until the server is back.`,
+          link: '/system/update',
+          time: updates.checkedAt,
+        },
+      ]
+    : [];
+  if (updates.count === 0) return unreachable;
   const more = updates.count > updates.packages.length ? ', …' : '';
   return [
+    ...unreachable,
     {
       id: 'updates',
       kind: 'updates',

@@ -16,6 +16,7 @@ import { useToast } from '@/components/shadcn/ui/use-toast';
 import { cn } from '@/lib/shadcn-utils';
 import { client } from '@/trpc-client';
 import {
+  AlertTriangleIcon,
   CheckCircle2Icon,
   ExternalLinkIcon,
   Loader2Icon,
@@ -25,6 +26,7 @@ import {
   RefreshCwIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { isScrolledToBottom, scrollToBottom } from '@/lib/utils';
 import { isNewVersionInstalled } from '@/lib/new-version';
 
@@ -107,6 +109,9 @@ export default function Update() {
     <StandardLayout>
       {(state === 'idle' || state === 'checking') && (
         <div>
+          {state === 'idle' && updates.unreachable.length > 0 && (
+            <UnreachableNotice servers={updates.unreachable} />
+          )}
           {packages.length > 0 || state === 'checking' ? (
             <>
               <Button
@@ -367,4 +372,30 @@ export default function Update() {
     await updates.check();
     setRun(!seen ? 'not started' : failedLast() ? 'failed' : 'finished');
   }
+}
+
+// The update server of Hyparvisor did not answer: the list and the update
+// go on without it.
+function UnreachableNotice({ servers }: { servers: string[] }) {
+  return (
+    <div
+      role="status"
+      className="mb-6 flex items-start gap-3 rounded-lg bg-yellow-100 p-4 text-sm text-yellow-900 dark:bg-yellow-500/15 dark:text-yellow-300"
+    >
+      <AlertTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" />
+      <div className="flex flex-col gap-1">
+        <p className="font-medium">
+          The update server of Hyparvisor cannot be reached
+        </p>
+        <p>
+          <span className="break-all font-mono">{servers.join(', ')}</span> did
+          not answer. The system is checked and updated without it; Hyparvisor
+          stays at its version until the server is back.
+        </p>
+        <Link to="/system#update-server" className="w-fit underline">
+          Change the update server
+        </Link>
+      </div>
+    </div>
+  );
 }

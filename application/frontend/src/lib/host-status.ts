@@ -25,6 +25,9 @@ type HostStore = {
   // Null until the updates are checked for the first time.
   updates: UpdatePackage[] | null;
   updatesAt: number;
+  // Servers of [hyparvisor] the last check could not reach: the updates
+  // came without them.
+  unreachable: string[];
   checkingUpdates: boolean;
   hostname: string | null;
   // Loads the host name once; renaming the host sets it.
@@ -48,6 +51,7 @@ export const useHostStore = create<HostStore>()((set, get) => ({
   messagesAt: 0,
   updates: null,
   updatesAt: 0,
+  unreachable: [],
   checkingUpdates: false,
   hostname: null,
   loadHostname: () => {
@@ -88,7 +92,13 @@ export const useHostStore = create<HostStore>()((set, get) => ({
     set({ checkingUpdates: true });
     pendingUpdates = client.system.getUpdates
       .query()
-      .then((x) => set({ updates: x.packages, updatesAt: Date.now() }))
+      .then((x) =>
+        set({
+          updates: x.packages,
+          updatesAt: Date.now(),
+          unreachable: x.unreachable,
+        })
+      )
       .catch(() => {})
       .finally(() => {
         pendingUpdates = null;
@@ -137,12 +147,13 @@ export function useUpdates() {
   useRefresh();
   const packages = useHostStore((x) => x.updates);
   const checking = useHostStore((x) => x.checkingUpdates);
+  const unreachable = useHostStore((x) => x.unreachable);
   const check = useHostStore((x) => x.checkUpdates);
   useEffect(() => {
     const { updates, updatesAt } = useHostStore.getState();
     if (!updates || Date.now() - updatesAt > REFRESH_INTERVAL) check();
   }, []);
-  return { packages, checking, check };
+  return { packages, checking, unreachable, check };
 }
 
 export function useHostname() {
