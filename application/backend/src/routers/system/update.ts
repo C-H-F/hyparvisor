@@ -6,9 +6,7 @@ import { isRebootRequired } from '../../system/networkManager.js';
 import { type UpdateSummary } from '../../system/messages.js';
 import { execFileAsync, refuseInSnapshot, isUpdating } from './common.js';
 import { readUpdateLog } from '../../system/updateLog.js';
-import { existsSync } from 'node:fs';
-
-const SYSTEM_UPDATE = '/usr/lib/hyparvisor/scripts/system-update.sh';
+import { checkUpdateServer } from '../../system/updateServer.js';
 
 // System updates and whether a restart is due.
 
@@ -42,31 +40,23 @@ async function getUpdatesImpl() {
         packageRepositories[match[1]] = repository;
       }
     } catch {}
-  // system-update.sh checks like checkupdates, but without [hyparvisor]
-  // while its server cannot be reached. Without it, as in development:
-  // checkupdates itself.
-  const command = existsSync(SYSTEM_UPDATE)
-    ? [SYSTEM_UPDATE, 'check']
-    : ['checkupdates', '--nocolor'];
-  let unreachable: string[] = [];
+  // An update server that cannot be reached is left out first, so
+  // checkupdates still finds the updates of the rest.
+  const unreachable = await checkUpdateServer();
   try {
     // stderr must be a pipe: inherited, its message would only reach the
     // journal and the error would say nothing.
-    const proc = Bun.spawn(command, { stderr: 'pipe' });
+    const proc = Bun.spawn(['checkupdates', '--nocolor'], { stderr: 'pipe' });
     const stdoutText = new Response(proc.stdout).text();
     const stderrText = new Response(proc.stderr).text();
     await proc.exited;
     const stderr = await stderrText;
-    unreachable = [...stderr.matchAll(/^unreachable (\S+)$/gm)].map(
-      (x) => x[1]
-    );
 
     if (proc.exitCode === 2) {
       return { packages: [], unreachable };
     }
     if (proc.exitCode !== 0) {
-      const message = stderr.replace(/^unreachable .*\n?/gm, '').trim();
-      throw new Error(`Checkupdates failed: ${message}`);
+      throw new Error(`Checkupdates failed: ${stderr.trim()}`);
     }
     const response = await stdoutText;
     const regex = /(.*)\s([^\s]+)\s->\s([^\s\n]+)$/gm;

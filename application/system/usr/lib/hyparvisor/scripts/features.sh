@@ -14,7 +14,6 @@ FEATURES=/usr/share/hyparvisor/features
 PREFIX=hyparvisor-feature-
 REPO_DIR=/var/lib/hyparvisor/repo
 REPO_DB="$REPO_DIR/hyparvisor-local.db.tar.gz"
-REPO_CONF=/etc/pacman.d/hyparvisor-repo.conf
 
 die() {
   echo >&2 "features: $1"
@@ -33,16 +32,15 @@ check_name() {
   [ -f "$FEATURES/$1/PKGBUILD" ] || die "There is no feature $1."
 }
 
-# An empty repository owned by root, and its entry in pacman.conf. Nothing
-# of an earlier build is kept: older versions let Hyparvisor build into the
-# repository itself. Installed features do not need it. pacman-repo.sh
-# refuses, with its reason, if pacman.conf has a section of that name that
-# Hyparvisor did not write.
+# An empty repository owned by root. Nothing of an earlier build is kept:
+# older versions let Hyparvisor build into the repository itself. Installed
+# features do not need it. pacman.conf got the repository with the
+# installation of Hyparvisor; it is not changed here.
 prepare_repo() {
-  rm -rf -- "$REPO_DIR"
-  install -d -m 755 -o root -g root "$REPO_DIR"
-  /usr/lib/hyparvisor/scripts/pacman-repo.sh add hyparvisor-local "$REPO_CONF" \
-    || die "Could not add the repository of the features to pacman.conf."
+  pacman-conf --repo-list | grep -qx hyparvisor-local \
+    || die "pacman.conf does not include the repository [hyparvisor-local] of Hyparvisor. Reinstall Hyparvisor to add it."
+  /usr/lib/hyparvisor/scripts/manage-repo.sh reset \
+    || die "Could not prepare the repository of the features."
 }
 
 # The features a feature depends on, from its PKGBUILD.

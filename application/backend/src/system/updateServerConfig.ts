@@ -66,24 +66,16 @@ export const updateServer = z.object({
 });
 export type UpdateServer = z.infer<typeof updateServer>;
 
-// The file of update-server.sh, and whether pacman.conf includes it.
+// The server update-server.sh keeps in /etc/hyparvisor/update-server.conf.
 export function parseUpdateServer(
-  repoConf: string | null,
-  pacmanConf: string
+  serverConf: string | null
 ): Pick<UpdateServer, 'server' | 'signed'> {
-  // The block of pacman-repo.sh: the section and the include of the file.
-  const lines = pacmanConf.split('\n').map((x) => x.trim());
-  const at = lines.indexOf('[hyparvisor]');
-  const included =
-    at >= 0 &&
-    lines.slice(at + 1).find((x) => x !== '') ===
-      'Include = /etc/pacman.d/hyparvisor-update.conf';
   const value = (key: string) =>
-    repoConf
+    serverConf
       ?.split('\n')
       .map((x) => /^\s*(\w+)\s*=\s*(.*?)\s*$/.exec(x))
-      .find((x) => x?.[1] === key)?.[2] ?? null;
-  const server = included ? value('Server') : null;
+      .find((x) => x?.[1] === key)?.[2] || null;
+  const server = value('Server');
   return { server, signed: !server || value('SigLevel') !== 'Never' };
 }
 

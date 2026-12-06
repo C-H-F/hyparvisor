@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { eq } from 'drizzle-orm';
 import { db } from '../database/drizzle.js';
@@ -22,12 +23,11 @@ export { savedServer, serverUrl, updateServer } from './updateServerConfig.js';
 const execFileAsync = promisify(execFile);
 
 // The server Hyparvisor updates itself from: a pacman repository
-// [hyparvisor], updated with the rest of the system. update-server.sh
-// writes it as root; reading needs no rights.
+// [hyparvisor] in /etc/pacman.d/hyparvisor.conf, updated with the rest of
+// the system. update-server.sh writes it as root; reading needs no rights.
 
 const SCRIPT = '/usr/lib/hyparvisor/scripts/update-server.sh';
-const REPO_CONF = '/etc/pacman.d/hyparvisor-update.conf';
-const PACMAN_CONF = '/etc/pacman.conf';
+const SERVER_CONF = '/etc/hyparvisor/update-server.conf';
 
 const KEYS = parseSubkeys(subkeysTxt);
 
@@ -98,11 +98,7 @@ export function markUpdateServerDecided() {
 }
 
 async function currentServer() {
-  const [repoConf, pacmanConf] = await Promise.all([
-    readOrNull(REPO_CONF),
-    readOrNull(PACMAN_CONF),
-  ]);
-  return parseUpdateServer(repoConf, pacmanConf ?? '');
+  return parseUpdateServer(await readOrNull(SERVER_CONF));
 }
 
 // A server set by hand, before the dashboard asked, counts as well.
@@ -131,6 +127,22 @@ export async function getUpdateServer(): Promise<UpdateServer> {
     master: KEYS.master,
     saved: readSaved(),
   };
+}
+
+// Leaves the server out of pacman while it cannot be reached, and puts it
+// back once it answers. Returns the servers it could not reach.
+export async function checkUpdateServer(): Promise<string[]> {
+  // Not installed, as in development
+  if (!existsSync(SCRIPT)) return [];
+  try {
+    const { stdout } = await execFileAsync('sudo', ['-n', SCRIPT, 'check'], {
+      timeout: 60000,
+    });
+    return [...stdout.matchAll(/^unreachable (\S+)/gm)].map((x) => x[1]);
+  } catch (exc) {
+    console.error('Could not check the update server:', exc);
+    return [];
+  }
 }
 
 // The message of the script on failure, instead of the command line.

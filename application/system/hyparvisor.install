@@ -12,13 +12,23 @@ start_storage() {
     || echo "⚠️ Warning: Could not prepare /var/lib/hyparvisor/storage, see journalctl -u hyparvisor-storage."
 }
 
+# The repositories of Hyparvisor in pacman: the block in pacman.conf, added
+# once and kept as it is, and the file it includes, which belongs to
+# Hyparvisor. Hyparvisor changes pacman.conf at no other time.
+add_repositories() {
+  /usr/lib/hyparvisor/scripts/manage-repo.sh install \
+    || echo "⚠️ Warning: Could not add the repositories of Hyparvisor to pacman.conf; features and updates of Hyparvisor do not work until they are there."
+}
+
 post_install() {
+  add_repositories
   if is_systemd_running; then
     start_storage
   fi
 }
 
 post_upgrade() {
+  add_repositories
   if is_systemd_running; then
       start_storage
       systemctl try-restart hyparvisor
@@ -31,16 +41,12 @@ pre_remove() {
     systemctl disable hyparvisor
   fi
 
-  # The repositories in pacman.conf: the server Hyparvisor updated itself
-  # from, and the features. Each script only removes the block Hyparvisor
-  # wrote, and says so if it left a section alone.
-  if [ -x /usr/lib/hyparvisor/scripts/update-server.sh ]; then
-    /usr/lib/hyparvisor/scripts/update-server.sh uninstall \
-      || echo "⚠️ Warning: Could not remove the repository [hyparvisor] from pacman.conf."
-  fi
+  # The repositories in pacman.conf: the features and the server Hyparvisor
+  # updated itself from. Only the block Hyparvisor wrote is removed; a
+  # section it did not write stays, and with it the files it includes.
   if [ -x /usr/lib/hyparvisor/scripts/manage-repo.sh ]; then
     /usr/lib/hyparvisor/scripts/manage-repo.sh remove \
-      || echo "⚠️ Warning: Left the repository [hyparvisor-local] in pacman.conf."
+      || echo "⚠️ Warning: Left the repository [hyparvisor-local] in pacman.conf, and with it /etc/pacman.d/hyparvisor.conf and /var/lib/hyparvisor/repo. Remove all three by hand when you no longer need them."
   fi
 }
 
@@ -50,20 +56,6 @@ pre_remove() {
 # database stays like the data of other packages, for a later installation.
 # The user hyparvisor stays too, so its ids are never given to someone else.
 post_remove() {
-  # pacman removed the file of the features repository with the package. If
-  # pacman.conf still includes it, pacman could not read its configuration
-  # without it.
-  local repo_conf=/etc/pacman.d/hyparvisor-repo.conf
-  if grep -qxF "Include = $repo_conf" /etc/pacman.conf 2>/dev/null; then
-    if [ ! -e "$repo_conf" ]; then
-      printf '%s\n' \
-        "# Kept by the removal of Hyparvisor: /etc/pacman.conf still includes it." \
-        "SigLevel = Optional TrustAll" \
-        "Server = file:///var/lib/hyparvisor/repo" >"$repo_conf"
-    fi
-    echo "⚠️ Warning: pacman.conf still contains [hyparvisor-local], so $repo_conf and /var/lib/hyparvisor/repo stay. Remove all three by hand when you no longer need them."
-  fi
-
   if [ -f "/var/log/hyparvisor-update.log" ]; then
     rm -f /var/log/hyparvisor-update.log
   fi

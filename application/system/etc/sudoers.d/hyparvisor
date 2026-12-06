@@ -56,6 +56,8 @@ hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh time
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/host-settings.sh ntp *
 
 # The server Hyparvisor updates itself from, a pacman repository.
-# update-server.sh checks the address.
+# update-server.sh checks the address. check leaves the server out while
+# it cannot be reached, and puts it back once it answers.
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/update-server.sh set *
 hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/update-server.sh off
+hyparvisor ALL=(ALL) NOPASSWD: /usr/lib/hyparvisor/scripts/update-server.sh check

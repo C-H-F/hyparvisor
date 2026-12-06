@@ -11,9 +11,11 @@ ExecStartPre=/usr/bin/truncate -s 0 /var/log/hyparvisor-update.log
 # A snapshot to boot if the update breaks the system, before anything changes.
 # Fails, and so stops the update, while running from a snapshot.
 ExecStartPre=/usr/lib/hyparvisor/scripts/boot-snapshot.sh pre-update
-# The keyring first, then the rest; without [hyparvisor] while its server
-# cannot be reached.
-ExecStart=/usr/lib/hyparvisor/scripts/system-update.sh run
+# Leaves out the update server of Hyparvisor while it cannot be reached, so
+# the rest of the system is updated. "-": the update goes on if this fails.
+ExecStartPre=-/usr/lib/hyparvisor/scripts/update-server.sh check
+ExecStartPre=/usr/bin/pacman -Sy --needed --noconfirm archlinux-keyring
+ExecStart=/usr/bin/pacman -Syu --noconfirm
 ExecStartPost=/usr/bin/paccache -r
 
 # append: systemd opens the output again for every step, truncate: would
