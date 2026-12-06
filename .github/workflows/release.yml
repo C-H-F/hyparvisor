@@ -107,10 +107,11 @@ jobs:
             chown -R builder: .
             fingerprint="$(grep -E "^$SUBKEY " "$GITHUB_WORKSPACE/keys/subkeys.txt" | cut -d' ' -f2)"
             sudo -u builder -H repo-add --sign --key "$fingerprint" hyparvisor.db.tar.gz hyparvisor-*.pkg.tar.zst
-            # Release assets cannot be links: copies under the names pacman asks for.
+            # Release assets cannot be links: the archives take the place of
+            # the links, under the only names pacman asks for.
             for x in db files; do
-              cp --remove-destination "hyparvisor.$x.tar.gz" "hyparvisor.$x"
-              cp --remove-destination "hyparvisor.$x.tar.gz.sig" "hyparvisor.$x.sig"
+              mv -f "hyparvisor.$x.tar.gz" "hyparvisor.$x"
+              mv -f "hyparvisor.$x.tar.gz.sig" "hyparvisor.$x.sig"
             done
           fi
 
