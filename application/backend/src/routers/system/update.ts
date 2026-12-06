@@ -40,14 +40,19 @@ async function getUpdatesImpl() {
       }
     } catch {}
   try {
-    const checkupdatesProc = Bun.spawn(['checkupdates', '--nocolor']);
+    // stderr must be a pipe: inherited, its message would only reach the
+    // journal and the error would say nothing.
+    const checkupdatesProc = Bun.spawn(['checkupdates', '--nocolor'], {
+      stderr: 'pipe',
+    });
+    const stderrText = new Response(checkupdatesProc.stderr).text();
     await checkupdatesProc.exited;
 
     if (checkupdatesProc.exitCode === 2) {
       return { packages: [] };
     }
     if (checkupdatesProc.exitCode !== 0) {
-      const stderrMsg = await new Response(checkupdatesProc.stderr).text();
+      const stderrMsg = (await stderrText).trim();
       throw new Error(`Checkupdates failed: ${stderrMsg}`);
     }
     const response = await new Response(checkupdatesProc.stdout).text();
