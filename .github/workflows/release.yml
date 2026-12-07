@@ -14,10 +14,15 @@
 # Started by hand (Actions → Release → Run workflow), it builds an unsigned
 # package for testing and keeps it as an artifact of the run only.
 #
-# Secrets for signing:
+# Secrets for signing, in the environment "release" on GitHub: only a
+# release gets them, and a deployment rule there can limit them to tags
+# such as v[0-9]*.[0-9]*.*. Gitea has no environments and reads them as
+# secrets of the repository.
 #   HYPARVISOR_SIGNING_KEY         the secret part of that subkey,
 #                                  gpg --armor --export-secret-subkeys <fingerprint>!
 #   HYPARVISOR_SIGNING_PASSPHRASE  its passphrase, if it has one
+#
+# A release is only signed for a tag vX.Y.Z or vX.Y.Z-<suffix>.
 name: Release
 
 on:
@@ -33,6 +38,9 @@ jobs:
     name: Build the package
     runs-on: ubuntu-latest
     container: archlinux:base-devel
+    # The secrets for signing, for a release only. The unsigned test build
+    # runs without an environment, so on any branch.
+    environment: ${{ github.event_name == 'release' && 'release' || '' }}
     env:
       SIGN: ${{ github.event_name == 'release' }}
       GITHUB: ${{ github.server_url == 'https://github.com' }}
@@ -68,9 +76,14 @@ jobs:
         env:
           KEY: ${{ secrets.HYPARVISOR_SIGNING_KEY }}
           PASSPHRASE: ${{ secrets.HYPARVISOR_SIGNING_PASSPHRASE }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
+            echo "::error::$TAG is no release tag like v1.2.3 or v1.2.3-rc.1, nothing is signed for it."
+            exit 1
+          fi
           if [ -z "$KEY" ]; then
-            echo "::error::The secret HYPARVISOR_SIGNING_KEY is missing, a release is never built unsigned."
+            echo "::error::The secret HYPARVISOR_SIGNING_KEY is missing, a release is never built unsigned. On GitHub it belongs to the environment \"release\"."
             exit 1
           fi
           # Signing must not ask: the agent, started with this configuration
